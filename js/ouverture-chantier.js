@@ -543,6 +543,7 @@ const FTSOuverture = (() => {
     const etape = (t) => { enCours = t; const b = $("ouvrir"); if (b) { b.disabled = true; b.textContent = "⏳ " + t; } };
     const emiseLe = new Date();
     const faits = [];
+    let pdfCree = null; // pour proposer l'impression même si une étape suivante échoue
     try {
       // Dernière vérification du code (un collègue a pu le prendre entre-temps)
       etape("Vérification du code…"); await chargerCodes();
@@ -562,6 +563,7 @@ const FTSOuverture = (() => {
       const ref = await FTSDrive.findOrCreateFolder("REFERENTIEL", null);
       const dossier = await FTSDrive.findOrCreateFolder(DOSSIER, ref);
       const pdf = await pdfFiche(x, emiseLe);
+      pdfCree = pdf;
       const fFiche = await FTSDrive.uploadFile(pdf, `${x.code}_Fiche-affaire-acquise.pdf`, "application/pdf", dossier, { remplacerSiExiste: true });
       faits.push("Fiche d'affaire acquise (PDF) rangée dans REFERENTIEL › AFFAIRES ACQUISES");
       let fDevis = null;
@@ -639,12 +641,51 @@ const FTSOuverture = (() => {
     } catch (e) {
       console.error("Ouverture de chantier :", e);
       alert("L'ouverture n'est pas allée au bout : " + e.message + (faits.length ? "\n\nDéjà fait :\n- " + faits.join("\n- ") : "\n\nRien n'a été créé."));
-      enCours = false; rendre(); return;
+      enCours = false; rendre();
+      if (pdfCree) proposerImpression(pdfCree, x.code);
+      return;
     }
     enCours = false;
     rendre();
+    proposerImpression(dernier.pdf, x.code);
     // Compte sans Gmail : mail Outlook pré-rempli (liens Drive, pas de pièce jointe à glisser)
     if (dernier.mail.dest.length && dernier.mail.mode === "outlook") ouvrirOutlook();
+  }
+  /** Imprime le PDF : boîte d'impression du navigateur directement ; sinon le PDF s'ouvre dans un onglet. */
+  function imprimerPdf(blob) {
+    const u = URL.createObjectURL(blob);
+    const ouvrirOnglet = () => { const w = window.open(u, "_blank"); if (!w) location.href = u; };
+    try {
+      const fr = document.createElement("iframe");
+      fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+      fr.src = u;
+      fr.onload = () => { setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { ouvrirOnglet(); } }, 300); };
+      document.body.appendChild(fr);
+      setTimeout(() => fr.remove(), 10 * 60 * 1000);
+    } catch (e) { ouvrirOnglet(); }
+  }
+  /** Fenêtre proposée à la création : imprimer la fiche d'affaire acquise pour le dossier papier. */
+  function proposerImpression(pdf, code) {
+    if (!pdf) return;
+    const ancien = document.getElementById("ov_popimp"); if (ancien) ancien.remove();
+    const fond = document.createElement("div");
+    fond.id = "ov_popimp";
+    fond.style.cssText = "position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;z-index:9999";
+    fond.innerHTML = `<div role="dialog" aria-modal="true" style="background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.25);padding:24px 26px;max-width:430px;width:calc(100% - 40px);font-family:inherit">
+      <div style="font-size:2rem;line-height:1">🖨️</div>
+      <h3 style="margin:10px 0 6px;font-size:1.1rem">Imprimer la fiche d'affaire acquise ?</h3>
+      <p style="margin:0 0 18px;color:#4B5563;font-size:.9rem">Chantier <b>${esc(code)}</b> : la fiche est prête pour le dossier papier. Tu pourras aussi la réimprimer plus tard avec le bouton de cette page.</p>
+      <div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="sv-btn" data-pop="non">Plus tard</button><button type="button" class="sv-btn pri" data-pop="oui">🖨️ Imprimer</button></div></div>`;
+    const fermer = () => { fond.remove(); document.removeEventListener("keydown", echap); };
+    const echap = (e) => { if (e.key === "Escape") fermer(); };
+    fond.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pop]");
+      if (b && b.dataset.pop === "oui") { fermer(); imprimerPdf(pdf); }
+      else if (b || e.target === fond) fermer();
+    });
+    document.addEventListener("keydown", echap);
+    document.body.appendChild(fond);
+    const oui = fond.querySelector('[data-pop="oui"]'); if (oui) oui.focus();
   }
   function ouvrirOutlook() {
     const m = dernier.mail;
@@ -664,7 +705,7 @@ const FTSOuverture = (() => {
         <button type="button" class="sv-btn" id="ov_nouvelle">📝 Nouvelle ouverture</button></div></div>`;
   }
   function brancherResultat() {
-    $("imprimer").onclick = () => { const u = URL.createObjectURL(dernier.pdf); const w = window.open(u, "_blank"); if (!w) location.href = u; };
+    $("imprimer").onclick = () => imprimerPdf(dernier.pdf);
     const ro = $("rouvrir"); if (ro) ro.onclick = ouvrirOutlook;
     // Secours : destinataires, objet et texte copiés pour les coller dans un nouveau message
     const cp = $("copier"); if (cp) cp.onclick = async () => {

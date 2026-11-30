@@ -464,6 +464,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         // Serveur pas (ou mal) relié sur ce PC : on le relie d'abord, ici (plus de voyant en haut de cette page)
         const st = await FTSServeur.etat();
+        if (st === "injoignable") { FTSShell.toast("⚠️ Le serveur FTS ne répond pas (lecteur P: déconnecté ou VPN coupé ?). Ouvre P: dans l'explorateur Windows puis réessaie.", 8000); return; }
         if (st === "non-relie" || st === "mal-relie") {
           const l = await FTSServeur.relierGuide();
           if (!l.ok) { if (l.avert) FTSShell.toast("⚠️ " + l.avert, 7000); return; }

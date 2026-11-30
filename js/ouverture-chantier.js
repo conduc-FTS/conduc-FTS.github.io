@@ -273,6 +273,7 @@ const FTSOuverture = (() => {
     if (srvEtat === "relie") return `<h4>🗄️ Serveur FTS <small style="color:#1D6E3E">● relié</small></h4><div class="ov-f" style="margin:0"><label>Rangé dans</label>${chips}</div>${chemin}`;
     const pourquoi = srvEtat === "a-autoriser" ? ["autorisation à redonner pour cette session", `<button type="button" class="sv-btn" id="ov_srvaut">🗄️ Autoriser</button>`]
       : srvEtat === "indisponible" ? ["pas accessible depuis ce navigateur (Chrome ou Edge sur un PC du bureau)", ""]
+      : srvEtat === "injoignable" ? ["ne répond pas (lecteur P: déconnecté ou VPN coupé ?)", `<button type="button" class="sv-btn" id="ov_srvre">↻ Réessayer</button>`]
       : srvEtat ? ["pas relié sur ce PC", `<button type="button" class="sv-btn" id="ov_srvrel">🗄️ Relier le serveur</button>`] : ["vérification…", ""];
     return `<h4>🗄️ Serveur FTS <small style="color:#8A5A00">● ${pourquoi[0]}</small>${pourquoi[1]}</h4>
       <div class="ov-f" style="margin:0"><label>Rangé dans</label>${chips}</div>${chemin}
@@ -284,6 +285,7 @@ const FTSOuverture = (() => {
     c.innerHTML = carteServeur();
     racine.querySelectorAll("[data-zone]").forEach((b) => (b.onclick = () => { f.srvZone = b.dataset.zone; majCarteServeur(); }));
     const a = $("srvaut"); if (a) a.onclick = async () => { await FTSServeur.autoriser(); srvEtat = await FTSServeur.etat(); majCarteServeur(); };
+    const re = $("srvre"); if (re) re.onclick = async () => { srvEtat = null; majCarteServeur(); srvEtat = await FTSServeur.etat(); majCarteServeur(); };
     const rl = $("srvrel"); if (rl) rl.onclick = async () => { try { const r = await FTSServeur.relierGuide(); if (r && r.avert) alert(r.avert); } catch (e) { alert(e.message); } srvEtat = await FTSServeur.etat(); majCarteServeur(); };
   }
 
@@ -592,11 +594,21 @@ const FTSOuverture = (() => {
         const docs = [{ nom: `${cs} FICHE AFFAIRE ACQUISE.pdf`, chemin: [], driveId: fFiche.id, blob: pdf }];
         if (fDevis) docs.push({ nom: `${cs} Devis signe.pdf`, chemin: ["@devis"], driveId: fDevis.id, blob: devis });
         let srvFait = null;
-        if ((await FTSServeur.etat().catch(() => "")) === "relie") {
+        const st = await FTSServeur.etat().catch(() => "");
+        if (st === "injoignable") faits.push("⚠️ Le serveur FTS ne répond pas (lecteur P: déconnecté ou VPN coupé ?)");
+        if (st === "relie") {
           try {
-            const c = await FTSServeur.creerDossierChantier({ code: x.code, nomDossier, zone });
-            const dDevis = await FTSServeur.cheminDevis(c.dossier);
-            const res = [...await FTSServeur.deposer(c.dossier, [], docs.filter((d) => !d.chemin.length)), ...await FTSServeur.deposer(c.dossier, dDevis, docs.filter((d) => d.chemin.length))];
+            // Au plus 3 min : un serveur qui ne répond plus ne doit pas bloquer l'ouverture
+            const TROP_LONG = {};
+            const travail = (async () => {
+              const c = await FTSServeur.creerDossierChantier({ code: x.code, nomDossier, zone });
+              const dDevis = await FTSServeur.cheminDevis(c.dossier);
+              const res = [...await FTSServeur.deposer(c.dossier, [], docs.filter((d) => !d.chemin.length)), ...await FTSServeur.deposer(c.dossier, dDevis, docs.filter((d) => d.chemin.length))];
+              return { c, res };
+            })();
+            const fin = await FTSServeur.avecDelai(travail, 180000, TROP_LONG);
+            if (fin === TROP_LONG) throw new Error("le serveur n'a pas répondu en 3 minutes. Regarde sur P: si le dossier a été créé en partie avant de le recréer");
+            const { c, res } = fin;
             const ko = res.filter((z) => z.statut === "erreur");
             if (ko.length) throw new Error(ko[0].erreur);
             srvFait = c;

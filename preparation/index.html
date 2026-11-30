@@ -3333,7 +3333,8 @@ document.addEventListener("DOMContentLoaded", () => {
     else {
       const st = await FTSServeur.etat();
       if (tour !== srvTour) return;
-      if (st === "non-relie") { cls = "w"; chip = "att"; html = ligne("Serveur FTS pas relié sur ce PC", "Les PDF seront mis en attente de dépôt.", relier); }
+      if (st === "injoignable") { cls = "w"; chip = "att"; html = ligne("Le serveur FTS ne répond pas", "Lecteur P: déconnecté ou VPN coupé ? Les PDF seront mis en attente de dépôt."); }
+      else if (st === "non-relie") { cls = "w"; chip = "att"; html = ligne("Serveur FTS pas relié sur ce PC", "Les PDF seront mis en attente de dépôt.", relier); }
       else if (st === "mal-relie") { cls = "ko"; chip = "att"; html = ligne("Serveur relié au dossier d'un seul chantier", `Il faut relier « ${esc(FTSServeur.DOSSIER_ATTENDU)} », le dossier qui contient tous les chantiers. En attendant, les PDF sont mis en attente de dépôt.`, relier); }
       else if (st === "a-autoriser") { cls = "ok"; chip = "ok"; html = ligne("Serveur FTS relié", "Le navigateur demandera « Autoriser » au moment de l'envoi (une fois par session). Rien n'est jamais remplacé ni supprimé."); }
       else {

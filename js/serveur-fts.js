@@ -80,12 +80,22 @@ const FTSServeur = (() => {
     return !!c && n.startsWith(c) && !/\d/.test(n.charAt(c.length));
   }
 
+  /** Promesse limitée dans le temps : passé le délai, renvoie `valeur` (la promesse d'origine continue seule). */
+  const avecDelai = (p, ms, valeur) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(valeur), ms))]);
+  const DELAI_ETAT = 8000;
+
   /**
    * État du serveur sur ce PC.
-   * @returns {Promise<"indisponible"|"non-relie"|"a-autoriser"|"relie">}
+   * « injoignable » : le navigateur ne répond pas en 8 s (lecteur P: déconnecté,
+   * VPN coupé ou très lent…). Avant, la vérification pouvait attendre sans fin
+   * et bloquer l'ouverture de chantier sur « Dossier sur le serveur FTS… ».
+   * @returns {Promise<"indisponible"|"non-relie"|"mal-relie"|"a-autoriser"|"relie"|"injoignable">}
    */
   async function etat() {
     if (!disponible()) return "indisponible";
+    return avecDelai(etatSansDelai().catch(() => "a-autoriser"), DELAI_ETAT, "injoignable");
+  }
+  async function etatSansDelai() {
     const h = await lireHandle("racine");
     if (!h) return "non-relie";
     if (estDossierChantier(h.name)) return "mal-relie";
@@ -570,7 +580,7 @@ const FTSServeur = (() => {
   }
 
   return {
-    DOSSIER_ATTENDU, CHEMIN_ATTENDU, disponible, etat, relier, relierGuide, autoriser, racineAutorisee, trouverChantier, retenirChoix,
+    DOSSIER_ATTENDU, CHEMIN_ATTENDU, disponible, etat, avecDelai, relier, relierGuide, autoriser, racineAutorisee, trouverChantier, retenirChoix,
     choisirDossierChantier, oublierDossierChantier,
     dossierChantier, deposer, existeDans, lireAttente, ajouterAttente, retirerAttente, traiterAttente,
     creerDossierChantier, cheminDevis, nomDossierServeur, espacerCode, sansAccents,

@@ -597,6 +597,45 @@ const FTSPreparation = (() => {
     };
   }
 
+  // ── Fiche de préparation BATTU (30/11/2026, maquette-prepa-battu.html) ──
+  // Rangée dans le même preparation.json, sous « battu ». Tout se remplit à la main
+  // (pas de note de calcul en battage). Même forme que la fiche micropieux (infos,
+  // équipe, matériel, remarques, lignes, indice, envoi, mains) pour réutiliser l'écran,
+  // l'aperçu et l'envoi ; le plan d'accès est celui du chantier (commun aux activités).
+  const SECTIONS_BATTU = ["profiles", "bastaings"];
+  const COLONNES_BATTU = { profiles: 4, bastaings: 2 };
+  function nouvelleBattu(meta) {
+    const b = nouvellePreparation(meta);
+    b.type = "battu";
+    b.materiel = { ...b.materiel, marteau: "", rallonge: "", caisseFlexible: "" };
+    // remarques.divers = case « Observation » de la fiche battu
+    b.remarques = { ...b.remarques, objectif: "", objectifUnite: "PAR JOUR", implantation: "", dechets: "À NOTRE CHARGE", divers: "" };
+    b.lignes = { profiles: [], bastaings: [] };
+    return b;
+  }
+  function normaliserBattu(p, meta) {
+    const base = nouvelleBattu(meta);
+    p = p || {};
+    const lignes = {};
+    SECTIONS_BATTU.forEach((s) => {
+      const n = COLONNES_BATTU[s];
+      lignes[s] = ((p.lignes && p.lignes[s]) || []).map((l) => ({ c: Array.from({ length: n }, (_, i) => String((l.c || [])[i] == null ? "" : l.c[i])) }));
+    });
+    const envoi = p.envoi && p.envoi.indice ? { historique: [], recap: [], ...p.envoi } : null;
+    return {
+      ...base, ...p,
+      type: "battu",
+      infos: { ...base.infos, ...(p.infos || {}) },
+      equipe: { ...base.equipe, ...(p.equipe || {}) },
+      materiel: { ...base.materiel, ...(p.materiel || {}) },
+      remarques: { ...base.remarques, ...(p.remarques || {}) },
+      ndc: base.ndc, pastilles: base.pastilles, tubesManuels: [], ciment: base.ciment, marges: {},
+      lignes,
+      mains: p.mains && typeof p.mains === "object" ? p.mains : {},
+      envoi,
+    };
+  }
+
   function sansAncienOutil(re) { delete re.outil; delete re.outilDiam; return re; }
   /** Micropieux d'essai : interrupteur oui / non + nombre (anciennes fiches : déduit du texte) */
   function essais(re, lu) {
@@ -636,7 +675,7 @@ const FTSPreparation = (() => {
   function nomFichier(t) {
     return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
   }
-  function nomPdf(code, indice) { return `${nomFichier(code)}_Fiche-preparation_Ind${nomFichier(indice)}.pdf`; }
+  function nomPdf(code, indice, type) { return `${nomFichier(code)}_Fiche-preparation${type === "battu" ? "-battu" : ""}_Ind${nomFichier(indice)}.pdf`; }
   /** Indice proposé pour le prochain envoi */
   function prochainIndice(prep, modifiee) {
     const e = prep.envoi;
@@ -693,18 +732,25 @@ const FTSPreparation = (() => {
       majLe: p.majLe || "",
     };
   }
-  async function enregistrer(chantierId, prep) {
+  /**
+   * @param {object} prep  préparation du chantier (fiche micropieux) ; prep.battu = fiche battu
+   * @param {{battuSeul?: boolean}} [opts] chantier de battage seul : la fiche battu fait l'état « Préparation » du chantier
+   */
+  async function enregistrer(chantierId, prep, opts = {}) {
     const dossierId = await dossierPreparation(chantierId);
     const data = { ...prep, majLe: new Date().toISOString() };
+    if (data.battu) { const { plan, ...b } = data.battu; data.battu = { ...b, majLe: data.majLe }; } // plan : celui du chantier, pas recopié
     const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
     await FTSDrive.uploadFile(blob, NOM_FICHIER, "application/json", dossierId, { remplacerSiExiste: true });
     // Résumé dans les métadonnées du chantier (non bloquant : la fiche est déjà enregistrée)
     let meta = null;
     try {
       meta = await FTSDrive.getMetadonneesChantier(chantierId);
-      meta = { ...meta, preparation: resume(data) };
+      meta = { ...meta, preparation: opts.battuSeul && data.battu ? resume(data.battu) : resume(data) };
+      if (data.battu) meta.preparationBattu = resume(data.battu); else delete meta.preparationBattu;
       // Le conducteur de la fiche devient le conducteur du chantier (liste « Mes chantiers »)
-      const cond = String((data.infos && data.infos.conducteur) || "").trim();
+      const src = opts.battuSeul && data.battu ? data.battu : data;
+      const cond = String((src.infos && src.infos.conducteur) || "").trim();
       if (cond) meta.conducteur = cond;
       // Point GPS du plan d'accès : gardé aussi sur le chantier
       const gps = data.plan && data.plan.gps && typeof FTSPlanAcces !== "undefined" ? FTSPlanAcces.lireGps(data.plan.gps) : null;
@@ -736,6 +782,7 @@ const FTSPreparation = (() => {
     calculer, cleArticle, diametresPresents, tubesFiche,
     analyserCollage, lirePieux, fusionner,
     nouvellePreparation, normaliser, lire, enregistrer, resume,
+    SECTIONS_BATTU, COLONNES_BATTU, nouvelleBattu, normaliserBattu,
     DESTINATAIRES, adresses, adresseValide, nomFichier, nomPdf, prochainIndice, comparer, clesChangees, texteEssais, epaisseurPour,
   };
 })();

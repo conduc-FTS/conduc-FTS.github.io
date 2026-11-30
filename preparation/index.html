@@ -92,6 +92,11 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .fp-zone .fp-divers .c:empty::before { content: "Clique ici pour écrire (texte libre)"; color: #9aa0aa; font-style: italic; }
 .fp-zone .fp-divers .c:focus { background: #EEF4FF; }
 .fp-signe { margin-top: 4mm; }
+/* Fiche battu (30/11/2026) */
+.fp-battu-t { text-align: center; margin-top: 3mm; }
+.fp-battu-t span { display: inline-block; background: #000; color: #FDCA01; font-weight: bold; font-size: 12px; letter-spacing: .5px; padding: 2px 10px; }
+.fp-bas-battu { margin-top: 4mm; }
+.px-act button[data-act="Battage"] { border-left-color: #C77700; }
 .fp-signe td.vide { height: 14mm; }
 .fp-page.serre1 .dash td { height: 16px; font-size: 10px; }
 .fp-page.serre2 .dash td { height: 14px; font-size: 9px; padding-top: 0; padding-bottom: 0; }
@@ -562,7 +567,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
   <div class="px-act" id="pxActivites" hidden><span>Activité du chantier :</span><span id="pxActBoutons"></span><span class="s" id="pxActNote"></span></div>
   <!-- 3 documents : fiche de préparation · plan d'accès · page de garde (17/11/2026) -->
   <div class="pr-og" id="prTabs">
-    <button type="button" class="on" data-t="Fiche"><span class="nm">1</span>Fiche de préparation<span class="et" id="etFiche"></span></button>
+    <button type="button" class="on" data-t="Fiche"><span class="nm">1</span><span id="ongletFicheLib">Fiche de préparation</span><span class="et" id="etFiche"></span></button>
     <button type="button" data-t="Plan"><span class="nm">2</span>Plan d'accès<span class="et" id="etPlan"></span></button>
     <button type="button" data-t="Garde"><span class="nm">3</span>Page de garde<span class="et" id="etGarde"></span></button>
     <span class="sv-sp"></span>
@@ -949,6 +954,9 @@ document.addEventListener("DOMContentLoaded", () => {
     boite({ icone: "⛔", ton: "r", titre, html: `${esc(message)}${conseil ? `<div class="err">${esc(conseil)}</div>` : ""}`, boutons: [{ lib: "Fermer", val: true, cls: "noir" }] });
 
   let prep = P.nouvellePreparation();
+  // racine = préparation du chantier telle qu'enregistrée (fiche micropieux) ; racine.battu = fiche battu.
+  // prep = fiche affichée (l'une ou l'autre). Le plan d'accès est le même objet pour les deux.
+  let racine = null;
   let meta = {};
   let pret = false, sale = false, chargementEnCours = null;
   let pp = FTSParc.parametresPrepa();
@@ -1070,13 +1078,14 @@ document.addEventListener("DOMContentLoaded", () => {
   /** Lignes tapées à la main qui contiennent quelque chose : [{ sec, i, l }] */
   function lignesRemplies(sec) {
     const out = [];
-    (sec ? [sec] : SECTIONS_LIGNES).forEach((s) => (prep.lignes[s] || []).forEach((l, i) => { if (l.c.some((x) => String(x || "").trim())) out.push({ sec: s, i, l }); }));
+    (sec ? [sec] : sectionsLignes()).forEach((s) => (prep.lignes[s] || []).forEach((l, i) => { if (l.c.some((x) => String(x || "").trim())) out.push({ sec: s, i, l }); }));
     return out;
   }
   const aFournitures = () => prep.ndc.pieux.length > 0 || lignesRemplies().length > 0;
   const vide = (v) => v === "" || v == null || !String(v).trim();
   /** Ce qui manque avant de pouvoir envoyer : { id, t (titre), s (aide), ed (case de la fiche) } */
   function aCompleter() {
+    if (estBattu()) return aCompleterBattu();
     const l = [];
     const re = prep.remarques, ma = prep.materiel, inf = prep.infos;
     if (!aFournitures()) l.push({ id: "fourn", t: "Fournitures", s: "coller la NDC ou remplir à la main" });
@@ -1137,6 +1146,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   /** Panneau « Ce qui alimente la fiche » */
   function majSources() {
+    if (estBattu()) return majSourcesBattu();
     const n = prep.ndc.pieux.length, diams = P.diametresPresents(prep.ndc.pieux);
     const chef = prep.equipe.chef, kit = chef ? FTSParc.kitDuChef(chef).map((m) => m.nom) : [];
     const pl = prep.plan, nbV = pl ? pl.vues.filter(FTSPlanAcces.aImage).length : 0;
@@ -1159,6 +1169,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   /** Bandeau au-dessus de la fiche : « Note de calcul et ciment », un seul bouton */
   function majBandeau() {
+    if (estBattu()) { $("pfBandeau").style.display = "none"; return; }
     const b = $("pfBandeau"), n = prep.ndc.pieux.length, manuel = lignesRemplies().length;
     const ci = calcul().ciment, pal = palettesFiche(ci);
     const chips = [];
@@ -1229,6 +1240,12 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         }
         if (prep.ciment.surconso === "" || prep.ciment.surconso == null) prep.ciment.surconso = pp.surconso;
+        // Fiche battu (30/11/2026) : enregistrée dans le même fichier, plan d'accès commun
+        racine = prep;
+        racine.battu = P.normaliserBattu(enreg && enreg.battu, meta);
+        if (!(enreg && enreg.battu)) preremplirBattu(racine.battu, racine);
+        else if (meta.conducteur && racine.battu.infos.conducteur !== meta.conducteur) racine.battu.infos.conducteur = meta.conducteur;
+        racine.battu.plan = racine.plan;
         pret = true;
         sale = false;
         $("btnEnregistrer").disabled = false;
@@ -1245,6 +1262,8 @@ document.addEventListener("DOMContentLoaded", () => {
         chargerImagesPlan();
         if ($("tabPlan").classList.contains("on")) afficherPlan();
         if ($("tabGarde").classList.contains("on")) majPageGarde();
+        // Chantier de battage seul (ou lien #battu) : la fiche battu s'ouvre directement
+        if (!px.actif && (battageSeul() || location.hash === "#battu")) basculer("battu"); else majModeUi();
         afficherFiche();
         majEtapes();
         if (!prep.plan.gps) pointDepuisAdresse().then(() => { majEtapes(); }).catch(() => {});
@@ -1263,10 +1282,13 @@ document.addEventListener("DOMContentLoaded", () => {
     $("btnEnregistrer").disabled = true;
     $("etatSave").textContent = "Enregistrement…";
     try {
-      if (prep.envoi) prep.envoi.modifieApres = estModifiee();
+      // État « modifiée après envoi » des deux fiches (micropieux et battu)
+      const affichee = prep;
+      [racine, racine.battu].forEach((f) => { prep = f; if (prep.envoi) prep.envoi.modifieApres = estModifiee(); });
+      prep = affichee;
       await sauverImagesPlan();
-      const { data: r, meta: m } = await P.enregistrer(chantierId, prep);
-      prep.majLe = r.majLe;
+      const { data: r, meta: m } = await P.enregistrer(chantierId, racine, { battuSeul: battageSeul() });
+      racine.majLe = r.majLe; racine.battu.majLe = r.majLe;
       if (m) { meta = m; majCacheSupervision(m); }
       else FTSShell.toast("⚠️ Fiche enregistrée, mais la liste de la Supervision n'a pas pu être mise à jour");
       sale = false;
@@ -1645,6 +1667,9 @@ document.addEventListener("DOMContentLoaded", () => {
   function dateFr(iso) { const [a, m, j] = String(iso || "").split("-"); return a && m && j ? `${j}/${m}/${a}` : ""; }
   // Lignes tapées directement sur la fiche (3 cases) — mise en forme de chaque colonne
   const SECTIONS_LIGNES = ["platines", "centreurs", "tubes", "tubage", "pastilles", "barres"];
+  function sectionsLignes() { return prep && prep.type === "battu" ? P.SECTIONS_BATTU : SECTIONS_LIGNES; }
+  /** Cases d'une ligne vide (profilés : 4, bastaings : 2, micropieux : 3) */
+  const ligneVide = (sec) => ({ c: Array((P.COLONNES_BATTU && P.COLONNES_BATTU[sec]) || 3).fill("") });
   const NOMS_SECTIONS = { platines: "Platines", centreurs: "Pointes", tubes: "Tubes", tubage: "Tubage", pastilles: "Tubes pastillés", barres: "Barres" };
   const FORMATS_LIGNES = { platines: ["u", "PL", "D"], centreurs: ["u", "D", "D"], tubes: ["u", "TU", "ML"], tubage: ["u", "TU", "ML"], pastilles: ["u", "TU", "ML"], barres: ["u", "D", "ML"] };
   /**
@@ -1719,6 +1744,7 @@ document.addEventListener("DOMContentLoaded", () => {
     implantation: () => prep.remarques.implantation, boues: () => prep.remarques.boues, objectif: () => prep.remarques.objectif,
     groupe: () => (estMa12(prep.materiel.injection) ? prep.materiel.groupe : "x") };
   function dessinerFiche(niveau, cible, interactif) {
+    if (prep.type === "battu") return dessinerFicheBattu(niveau, cible, interactif);
     const I = !!interactif;
     const c = calcul();
     const q = (cle, n) => Math.max(0, n + marge(cle));
@@ -1903,12 +1929,213 @@ document.addEventListener("DOMContentLoaded", () => {
 </table>`;
   }
 
+  // ═══ FICHE DE PRÉPARATION BATTU (30/11/2026, maquette-prepa-battu.html) ═══
+  // Tout à la main (pas de note de calcul) ; profilés et bastaings en cases libres.
+  const OBLIG_BATTU = { chef: () => prep.equipe.chef, adresse: () => `${prep.infos.adresse}${prep.infos.commune}`,
+    marteau: () => prep.materiel.marteau, implantation: () => prep.remarques.implantation, objectif: () => prep.remarques.objectif };
+  const texteObjectifBattu = (re) => (re.objectif !== "" && re.objectif != null ? `${typeof re.objectif === "number" ? fr(re.objectif) : esc(re.objectif)} U profilés ${String(re.objectifUnite || "PAR JOUR").toLowerCase()}` : "");
+  function dessinerFicheBattu(niveau, cible, interactif) {
+    const I = !!interactif;
+    const chef = FTSPersonnel.parNom(prep.equipe.chef);
+    const tel = chef && chef.telephone ? chef.telephone : "";
+    const ma = prep.materiel, re = prep.remarques, inf = prep.infos;
+    const S = surlignage();
+    const J = (...cles) => (cles.some((k) => S.cles.has(k)) ? " maj" : "");
+    const A = (cls, cles, ed, val) => {
+      const k = [cls, J(...(cles || [])).trim()];
+      let data = "";
+      if (I && ed) {
+        data = ` data-ed="${ed}"`;
+        const ob = OBLIG_BATTU[ed];
+        if (ob && vide(ob())) k.push("p-afaire");
+        else if (prep.mains[ed]) k.push("p-main");
+        else if (!vide(val)) k.push("p-auto");
+      }
+      const x = k.filter(Boolean).join(" ");
+      return `${x ? ` class="${x}"` : ""}${data}`;
+    };
+    const afaire = (ed, txt) => (I && OBLIG_BATTU[ed] && vide(OBLIG_BATTU[ed]()) ? "à compléter" : txt);
+    const L = (n) => (n || n === 0 ? n : "");
+    const cg = (...w) => `<colgroup>${w.map((x) => `<col style="width:${x}%">`).join("")}</colgroup>`;
+    // Lignes libres (profilés : 4 cases, bastaings : 2) — à l'écran on tape directement dedans
+    const nCol = (sec) => P.COLONNES_BATTU[sec];
+    const etendues = (sec) => (sec === "bastaings" ? [1, 3] : [1, 1, 1, 1]); // bastaings : la description prend 3 colonnes
+    const cellules = (sec, valeurs, editable) => valeurs.map((x, k) => {
+      const span = etendues(sec)[k] > 1 ? ` colspan="${etendues(sec)[k]}"` : "";
+      const gauche = sec === "bastaings" && k === 1 ? ' style="text-align:left"' : "";
+      if (!editable) return `<td${span}${gauche}>${esc(x)}</td>`;
+      const dernier = k === valeurs.length - 1;
+      return `<td class="pf-xc"${span}${gauche}><div class="pf-libre" contenteditable="true" spellcheck="false" data-col="${k}">${esc(x)}</div>${dernier && editable === "ligne" ? `<button type="button" class="pf-x" data-suppr-ligne title="Retirer cette ligne">✕</button>` : ""}</td>`;
+    }).join("");
+    const lignes = (sec) => (prep.lignes[sec] || []).map((l, i) => ({ l, i })).filter(({ l }) => I || l.c.some((x) => String(x || "").trim()))
+      .map(({ l, i }) => {
+        const m = J(kLi(sec, l));
+        if (!I) return `<tr${m ? ' class="maj"' : ""}>${cellules(sec, l.c, false)}</tr>`;
+        return `<tr class="pf-l${m}" data-sec="${sec}" data-i="${i}">${cellules(sec, l.c, "ligne")}</tr>`;
+      });
+    const videLigne = (sec, k) => (I
+      ? `<tr class="pf-v" data-sec="${sec}" data-i="${(prep.lignes[sec] || []).length + k}">${cellules(sec, Array(nCol(sec)).fill(""), "vide")}</tr>`
+      : `<tr>${cellules(sec, Array(nCol(sec)).fill(""), false)}</tr>`);
+    // Lignes vides pour compléter au stylo (comme l'Excel : 28 profilés, 8 bastaings), réduites si la fiche est longue
+    const vides = [[22, 7], [18, 6], [10, 4], [3, 2], [0, 0]][niveau] || [0, 0];
+    const bloc = (sec, nMin) => {
+      const l = lignes(sec);
+      const n = Math.max(nMin, l.length + (niveau >= 2 ? 1 : 0));
+      for (let k = 0; l.length < n; k++) l.push(videLigne(sec, k));
+      return l.join("") + (I ? `<tr class="pf-plus"><td colspan="4"><button type="button" data-plus="${sec}">+ ajouter une ligne</button></td></tr>` : "");
+    };
+    cible.innerHTML = `
+<div class="fp-top">
+  <div><img src="../assets/logo-fts.png" alt="FTS" style="height:18mm;width:auto;display:block;margin-bottom:3mm">
+    <table>${cg(50, 50)}<tr><td class="g">Indice :</td><td${S.cles.size ? ' class="maj"' : ""}><b>${esc(L(S.indice))}</b></td></tr></table></div>
+  <div><table>${cg(40, 60)}
+    <tr><td class="g">N° DOSSIER :</td><td><b>${esc(code)}</b></td></tr>
+    <tr><td class="g">CHANTIER :</td><td class="fp-petit">${esc(nom)}</td></tr>
+    <tr><td class="g">CONDUCTEUR DE TRAVAUX :</td><td${A("", ["Conducteur de travaux"], "conducteur", inf.conducteur)}>${esc(inf.conducteur)}</td></tr>
+    <tr><td class="g">ÉQUIPE :</td><td${A("", ["Équipe"], "chef", prep.equipe.chef)}><b>${afaire("chef", esc(prep.equipe.chef))}</b></td></tr>
+    <tr><td class="g">TÉL. CHEF :</td><td${J("Équipe") ? ' class="maj"' : ""}>${esc(tel)}</td></tr>
+  </table></div>
+</div>
+<div class="fp-battu-t"><span>FICHE DE PRÉPARATION — BATTU</span></div>
+<div class="fp-cols" style="margin-top:2mm">
+  <div>
+    <table class="fp-adr">${cg(27, 73)}
+      <tr><td class="g lbl">ADRESSE :</td><td${A("adr", ["Adresse", "Commune"], "adresse", inf.adresse + inf.commune)}>${afaire("adresse", [inf.adresse, inf.commune].filter((x) => String(x || "").trim()).map(esc).join("<br>"))}</td></tr>
+    </table>
+    <table style="margin-top:-1px">${cg(46, 54)}
+      <tr><td class="g lbl" style="white-space:nowrap;font-size:9.5px">PRISE DU MATÉRIEL :</td><td${A("", ["Prise du matériel"], "prise", inf.priseMateriel)}>${esc(inf.priseMateriel)}</td></tr>
+    </table>
+    <div class="red">MATERIEL DE CHANTIER</div>
+    <table>${cg(50, 50)}
+      <tr><td class="g">MARTEAU :</td><td class="g">RALLONGE :</td></tr><tr><td${A("v", ["Marteau"], "marteau", ma.marteau)}>${afaire("marteau", esc(ma.marteau))}</td><td${A("v", ["Rallonge"], "rallonge", ma.rallonge)}>${esc(ma.rallonge)}</td></tr>
+      <tr><td class="g">CUVE GNR :</td><td class="g">CAISSE FLEXIBLE :</td></tr><tr><td${A("v", ["Cuve GNR"], "cuveGnr", ma.cuveGnr)}>${esc(ma.cuveGnr)}</td><td${A("v", ["Caisse flexible"], "caisseFlexible", ma.caisseFlexible)}>${esc(ma.caisseFlexible)}</td></tr>
+    </table>
+    <div class="red">LOCATION</div>
+    <table>${cg(50, 50)}
+      <tr><td class="g">ÉLÉVATEUR :</td><td class="g">COMPRESSEUR :</td></tr><tr><td${A("v", ["Élévateur", "Godet élévateur"], "elevateur", ma.elevateur)}>${esc(ma.elevateur)}${ma.godet ? ' <span class="fp-adblue">+ GODET</span>' : ""}</td><td${A("v", ["Compresseur"], "compresseur", ma.compresseur)}>${esc(ma.compresseur)}${String(ma.compresseur || "").trim() ? ' <span class="fp-adblue">+ AD-BLUE</span>' : ""}</td></tr>
+    </table>
+  </div>
+  <div class="fp-droite">
+    <table>${cg(50, 50)}<tr><td class="g lbl" colspan="2">DATE INTERVENTION ET DURÉE :</td></tr><tr><td${A("v", ["Date d'intervention"], "date", inf.dateConnue && inf.date ? inf.date : "")}>${inf.dateConnue && inf.date ? `<b>${dateFr(inf.date)}</b>` : "<b>À DÉFINIR</b>"}</td><td${A("v", ["Durée"], "duree", inf.duree)}>${esc(L(inf.duree === "" || inf.duree == null ? "" : `${typeof inf.duree === "number" ? fr(inf.duree) : inf.duree} ${inf.dureeUnite}`))}</td></tr></table>
+    <div class="esp"></div>
+    <table>${cg(42, 58)}
+      <tr><td class="g lbl u" colspan="2">REMARQUES</td></tr>
+      <tr><td class="lbl v">Objectif :</td><td${A("v", ["Objectif"], "objectifB", re.objectif)}>${afaire("objectif", texteObjectifBattu(re))}</td></tr>
+      <tr><td class="lbl v">IMPLANTATION :</td><td${A("v", ["Implantation"], "implantation", re.implantation)}>${afaire("implantation", esc(re.implantation))}</td></tr>
+      <tr><td class="lbl v">ÉVACUATION DES DÉCHETS :</td><td${A("v", ["Évacuation des déchets"], "dechets", re.dechets)}>${esc(re.dechets)}</td></tr>
+    </table>
+    <div class="fp-divers${J("Observation")}"><div class="t">OBSERVATION :</div><div class="c" id="fpDivers" contenteditable="true" spellcheck="true">${esc(re.divers)}</div></div>
+  </div>
+</div>
+<div class="fp-bas-battu">
+  <table class="dash">${cg(15, 45, 20, 20)}
+    <tr class="h"><td class="g" colspan="4">PROFILÉS</td></tr><tr class="h"><td>Quantité</td><td>Type</td><td>Longueur</td><td>Enlèvement</td></tr>
+    ${bloc("profiles", vides[0])}
+  </table>
+  <table class="dash" style="margin-top:3mm">${cg(15, 45, 20, 20)}
+    <tr class="h"><td class="g" colspan="4">BASTAINGS</td></tr><tr class="h"><td>Quantité</td><td colspan="3">Désignation</td></tr>
+    ${bloc("bastaings", vides[1])}
+  </table>
+</div>
+<table class="fp-signe">${cg(34, 33, 33)}
+  <tr><td class="g">PRÉPARÉ PAR :</td><td class="g">LE :</td><td class="g">SIGNATURE :</td></tr>
+  <tr><td class="vide"></td><td class="vide"></td><td class="vide"></td></tr>
+</table>`;
+  }
+  /** Ce qui manque avant d'envoyer la fiche battu */
+  function aCompleterBattu() {
+    const l = [];
+    const re = prep.remarques, ma = prep.materiel, inf = prep.infos;
+    if (!lignesRemplies("profiles").length) l.push({ id: "fourn", t: "Profilés", s: "au moins une ligne dans le tableau PROFILÉS" });
+    if (vide(prep.equipe.chef)) l.push({ id: "chef", t: "Équipe", s: "chef de chantier", ed: "chef" });
+    if (vide(ma.marteau)) l.push({ id: "marteau", t: "Marteau", s: "machine du chantier", ed: "marteau" });
+    if (vide(inf.adresse) && vide(inf.commune)) l.push({ id: "adr", t: "Adresse", ed: "adresse" });
+    if (vide(re.implantation)) l.push({ id: "impl", t: "Implantation", s: "OUI / NON", ed: "implantation" });
+    if (vide(re.objectif)) l.push({ id: "obj", t: "Objectif", s: "profilés par jour ou par semaine", ed: "objectifB" });
+    if (!prep.plan || FTSPlanAcces.vide(prep.plan)) l.push({ id: "plan", conseil: true, t: "Plan d'accès", s: "pas de point GPS ni de vue · ne bloque pas l'envoi" });
+    return l;
+  }
+  /** Relevé de la fiche battu (changements d'un indice à l'autre, surlignage jaune) */
+  function recapBattu() {
+    const inf = prep.infos, ma = prep.materiel, re = prep.remarques;
+    const r = [], vus = new Map();
+    const add = (k, v) => { const n = (vus.get(k) || 0) + 1; vus.set(k, n); r.push([n > 1 ? `${k} (${n})` : k, v == null ? "" : String(v).trim()]); };
+    add("Date d'intervention", inf.dateConnue && inf.date ? dateFr(inf.date) : "À DÉFINIR");
+    add("Durée", inf.duree === "" || inf.duree == null ? "" : `${typeof inf.duree === "number" ? fr(inf.duree) : inf.duree} ${inf.dureeUnite}`);
+    add("Équipe", prep.equipe.chef); add("Conducteur de travaux", inf.conducteur);
+    add("Adresse", inf.adresse); add("Commune", inf.commune); add("Prise du matériel", inf.priseMateriel);
+    add("Marteau", ma.marteau); add("Rallonge", ma.rallonge); add("Cuve GNR", ma.cuveGnr); add("Caisse flexible", ma.caisseFlexible);
+    add("Élévateur", ma.elevateur); add("Godet élévateur", ma.godet ? "oui" : ""); add("Compresseur", ma.compresseur);
+    add("Objectif", re.objectif === "" || re.objectif == null ? "" : `${typeof re.objectif === "number" ? fr(re.objectif) : re.objectif} U profilés ${String(re.objectifUnite || "").toLowerCase()}`);
+    add("Implantation", re.implantation); add("Évacuation des déchets", re.dechets);
+    add("Observation", re.divers);
+    lignesRemplies().forEach(({ sec, l }) => add(kLi(sec, l), l.c[0]));
+    return r;
+  }
+  function majSourcesBattu() {
+    const chef = prep.equipe.chef;
+    const pl = prep.plan, nbV = pl ? pl.vues.filter(FTSPlanAcces.aImage).length : 0;
+    const ligne = (ic, fond, t, s, bouton, action) => `<div class="l"><span class="ic" style="background:${fond}">${ic}</span><div class="t">${t}<small>${s}</small></div>${bouton ? `<button type="button" class="sv-btn" data-src="${action}">${bouton}</button>` : ""}</div>`;
+    $("pfSources").innerHTML = [
+      ligne("📋", "#EAF1FE", "Ouverture de chantier", "adresse, date, durée, implantation, observation"),
+      ligne("👷", "#EAF1FE", chef ? `Équipe de ${esc(chef)}` : "Chef de chantier", chef ? (marteauDuChef(chef) ? `marteau attitré : ${esc(marteauDuChef(chef))}` : "pas de marteau attitré dans le Parc") : "à choisir sur la fiche", chef ? "Changer" : "Choisir", "chef"),
+      ligne("✍️", "#FFF3E0", "Profilés et bastaings", "à la main : pas de note de calcul en battage"),
+      ligne("🗺️", pl && !FTSPlanAcces.vide(pl) ? "#EAF6EE" : "#FFF3E0", "Plan d'accès", pl && !FTSPlanAcces.vide(pl) ? `commun aux activités du chantier${nbV ? ` · ${nbV} vue${nbV > 1 ? "s" : ""}` : ""}` : "à faire (commun aux activités du chantier)", "Ouvrir", "plan"),
+    ].join("");
+  }
+  const marteaux = () => uniq(FTSParc.disponibles().filter((m) => String(m.categorie || "").toUpperCase() === "BATTAGE").map((m) => m.designation || m.nom).concat(["LOCATION"]));
+  function marteauDuChef(nomChef) {
+    const m = FTSParc.kitDuChef(nomChef).find((x) => String(x.categorie || "").toUpperCase() === "BATTAGE");
+    return m ? m.designation || m.nom : "";
+  }
+  /** Préremplissage d'une nouvelle fiche battu : ce que l'on sait du chantier (ouverture, fiche micropieux) */
+  function preremplirBattu(b, depuis) {
+    const src = depuis.infos;
+    Object.assign(b.infos, { adresse: src.adresse, commune: src.commune, conducteur: src.conducteur, duree: src.duree, dureeUnite: src.dureeUnite, dateConnue: src.dateConnue, date: src.date, priseMateriel: src.priseMateriel });
+    const ov = meta.ouverture;
+    if (ov && ov.prevu && ov.prevu.implantation != null) b.remarques.implantation = ov.prevu.implantation ? "OUI" : "NON";
+    if (ov) {
+      const notes = [ov.realisation && (ov.realisation.mode === "semaine" || ov.realisation.precision) ? `Réalisation prévue : ${ov.realisation.texte}` : "", ov.contraintes && ov.contraintes.hauteur ? `Hauteur limitée${ov.contraintes.hauteurVal ? " : " + ov.contraintes.hauteurVal : ""}` : "", ov.contraintes && ov.contraintes.acces ? "Accès difficile" : "", ov.infos || ""].filter(Boolean);
+      if (notes.length) b.remarques.divers = notes.join(" · ");
+    }
+  }
+
+  // ─── Activité affichée : fiche micropieux ou fiche battu (même écran, même plan d'accès) ───
+  const estBattu = () => !!prep && prep.type === "battu";
+  const battageSeul = () => techniques().includes("Battage") && !techniques().includes("Micropieux");
+  const nomFiche = (n) => P.nomPdf(code, n, prep.type);
+  function majModeUi() {
+    const b = estBattu();
+    $("pfBandeau").style.display = b ? "none" : ""; // (l'attribut hidden ne suffit pas : le bandeau est en display:flex)
+    $("ongletFicheLib").textContent = b ? "Fiche de préparation battu" : "Fiche de préparation";
+    document.querySelectorAll(".pf-legende .lg.ndc").forEach((x) => { x.parentElement.style.display = b ? "none" : ""; });
+    const aide = document.querySelector(".pf-aide");
+    if (aide) aide.innerHTML = b ? "Clique sur une case pour la changer · profilés et bastaings : <b>cases libres</b>, tape directement dans le tableau (Entrée = ligne suivante)."
+      : "Clique sur une case pour la changer · dans une ligne ajoutée, tape puis <b>Tab</b> : « 12 » → 12 u, « 1.5 » → 1,5 ML, « 88.9 » → Ø 88,9, « 200x200x20 » → 200² x 20.";
+    document.querySelectorAll("#pxActBoutons button").forEach((x) => { if (x.dataset.act !== "Pieux" && !px.actif) x.classList.toggle("on", (x.dataset.act === "Battage") === b); });
+  }
+  /** Passe d'une fiche à l'autre (les deux restent en mémoire, Enregistrer les garde toutes les deux) */
+  function basculer(m) {
+    if (!racine) return;
+    const cible = m === "battu" ? racine.battu : racine;
+    if (prep !== cible) {
+      fermerEditeur();
+      prep = cible;
+      plan = null; objetTouche = msgTouche = destTouche = indiceTouche = planJoindreTouche = false;
+      if ($("tiroirEnvoi").classList.contains("on")) fermerTiroirs();
+    }
+    majModeUi();
+    if (!pret) return;
+    afficherFiche(); majEtapes();
+    if ($("tabGarde").classList.contains("on")) majPageGarde();
+  }
+
   // ─── Saisie directe sur la fiche ───────────────────────────────
   const fiche = $("fichePage");
   /** Ajoute une ligne vide dans un tableau du bas et place le curseur dedans */
   function ajouterLigne(sec) {
     if (!$("tabFiche").classList.contains("on")) ouvrirOnglet("Fiche");
-    prep.lignes[sec].push({ c: ["", "", ""] });
+    prep.lignes[sec].push(ligneVide(sec));
     marquerSale();
     afficherFiche();
     const tr = fiche.querySelector(`tr.pf-l[data-sec="${sec}"][data-i="${prep.lignes[sec].length - 1}"]`);
@@ -1941,7 +2168,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (div.dataset.outilD != null) { prep.remarques.outils[Number(div.dataset.outilD)].diam = div.innerText.trim(); marquerSale(); return; }
     const tr = div.closest("tr[data-sec]"); if (!tr) return;
     const sec = tr.dataset.sec, i = Number(tr.dataset.i);
-    while (prep.lignes[sec].length <= i) prep.lignes[sec].push({ c: ["", "", ""] });
+    while (prep.lignes[sec].length <= i) prep.lignes[sec].push(ligneVide(sec));
     prep.lignes[sec][i].c[Number(div.dataset.col)] = div.innerText.replace(/\n/g, " ").trim();
     if (tr.classList.contains("pf-v")) { tr.classList.remove("pf-v"); tr.classList.add("pf-l"); }
     marquerSale();
@@ -1952,13 +2179,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (div.dataset.outilD != null) return;
     const tr = div.closest("tr[data-sec]"); if (!tr) return;
     const sec = tr.dataset.sec, i = Number(tr.dataset.i), col = Number(div.dataset.col);
-    const l = prep.lignes[sec][i]; if (!l) return;
+    const l = prep.lignes[sec][i]; if (!l || !FORMATS_LIGNES[sec]) return; // profilés / bastaings : cases libres
     const v = P.formaterSaisie(FORMATS_LIGNES[sec][col], l.c[col]);
     if (v !== l.c[col]) { l.c[col] = v; div.textContent = v; div.classList.remove("pf-flash"); void div.offsetWidth; div.classList.add("pf-flash"); marquerSale(); }
   });
   fiche.addEventListener("keydown", (ev) => {
     const div = ev.target.closest(".pf-libre");
-    if (div && ev.key === "Enter") { ev.preventDefault(); const cases = [...fiche.querySelectorAll(".pf-libre")]; const n = cases[cases.indexOf(div) + 3] || cases[cases.indexOf(div) + 1]; if (n) n.focus(); else div.blur(); }
+    if (div && ev.key === "Enter") {
+      ev.preventDefault();
+      const tr = div.closest("tr[data-sec]"), nb = tr ? tr.querySelectorAll(".pf-libre").length : 3;
+      const cases = [...fiche.querySelectorAll(".pf-libre")]; const n = cases[cases.indexOf(div) + nb] || cases[cases.indexOf(div) + 1]; if (n) n.focus(); else div.blur();
+    }
   });
   fiche.addEventListener("input", (ev) => {
     if (ev.target.id !== "fpDivers") return;
@@ -2014,7 +2245,18 @@ document.addEventListener("DOMContentLoaded", () => {
       implantation: { t: "Implantation", ...champ(() => prep.remarques, "implantation"), choix: OUI_NON },
       boues: { t: "Évacuation des boues", ...champ(() => prep.remarques, "boues"), choix: OUI_NON },
       dechets: { t: "Évacuation des déchets", ...champ(() => prep.remarques, "dechets"), choix: ["À NOTRE CHARGE", "À LEUR CHARGE"] },
+      // Fiche battu
+      marteau: { t: "Marteau", s: "Parc matériel, catégorie BATTAGE", ...champ(() => prep.materiel, "marteau"), choix: marteaux(), autre: true },
+      rallonge: { t: "Rallonge", ...champ(() => prep.materiel, "rallonge"), choix: OUI_NON },
+      objectifB: { t: "Objectif", s: "nombre de profilés", nombre: true, ...champ(() => prep.remarques, "objectif"), ecrire: (v) => { re.objectif = nombre(v) === "" ? v : nombre(v); },
+        extra: () => `<div class="lb">Par</div><div class="ch" data-x="unite">${["PAR JOUR", "PAR SEMAINE"].map((u) => `<button type="button" data-v="${u}" class="${(re.objectifUnite || "PAR JOUR") === u ? "on" : ""}">${u.toLowerCase()}</button>`).join("")}</div>` },
     };
+    if (estBattu()) {
+      // Chef : pas de kit micropieux (foreuse, injection…) ; son marteau attitré s'il en a un
+      D.chef = { ...D.chef, s: "son marteau attitré se met tout seul (s'il en a un dans le Parc)",
+        apres: () => { const m = marteauDuChef(prep.equipe.chef); if (m && !prep.mains.marteau) { prep.materiel.marteau = m; FTSShell.toast(`Marteau de ${prep.equipe.chef} : ${m}`); } } };
+      D.caisseFlexible = { ...D.caisseFlexible };
+    }
     if (ed.startsWith("outil:")) {
       const i = Number(ed.split(":")[1]);
       return { t: "Outil de forage", s: "le Ø se tape à droite, dans la case de la fiche", lire: () => (re.outils[i] || {}).outil, ecrire: (v) => { re.outils[i].outil = v; }, choix: OUTILS, autre: true,
@@ -2106,6 +2348,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const reg = pop.querySelector('[data-x="reglage"] .on'); if (reg) prep.materiel.reglage = reg.dataset.v;
         const go = pop.querySelector('[data-x="godet"]'); if (go) prep.materiel.godet = go.checked;
         const pl = pop.querySelector('[data-x="pelleLivraison"] .on'); if (pl) prep.materiel.pelleLivraison = pl.dataset.v;
+        const un = pop.querySelector('[data-x="unite"] .on'); if (un) { if (un.dataset.v !== prep.remarques.objectifUnite) changerMain(ed, instantane(d.lire() == null ? "" : d.lire())); prep.remarques.objectifUnite = un.dataset.v; }
         if (d.apres) d.apres();
         return true;
       };
@@ -2821,7 +3064,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return { n, provisoire: !envoye };
   }
   const NOMS_DOC = {
-    fiche: (n) => P.nomPdf(code, n),
+    fiche: (n) => nomFiche(n),
     plan: (n) => `${P.nomFichier(code)}_Plan-acces_Ind${P.nomFichier(n)}.pdf`,
     garde: (n) => `${P.nomFichier(code)}_Dossier-papier_Ind${P.nomFichier(n)}.pdf`,
   };
@@ -3010,6 +3253,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (sec === "pastilles") return `Tubes ${b} pastillés${c ? " x " + c : ""}`.trim();
     if (sec === "platines") return `Platines ${b} ${c.toLowerCase()}`.trim();
     if (sec === "centreurs") return `Pointes ${b}${c ? " tube " + c : ""}`.trim();
+    if (sec === "profiles") { const e = String(l.c[3] || "").trim(); return `Profilés ${b}${c ? " x " + c : ""}${e ? ` (enlèvement : ${e})` : ""}`.trim(); }
+    if (sec === "bastaings") return `Bastaings ${b}`.trim();
     return `Barres ${b}${c ? " x " + c : ""}`.trim();
   };
   let indicePdf = null; // indice imposé pendant la création du PDF
@@ -3024,6 +3269,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return { indice, cles };
   }
   function recap() {
+    if (estBattu()) return recapBattu();
     const c = calcul();
     const q = (cle, n) => Math.max(0, n + marge(cle));
     const inf = prep.infos, ma = prep.materiel, re = prep.remarques;
@@ -3072,13 +3318,13 @@ document.addEventListener("DOMContentLoaded", () => {
   function texteObjet(n) {
     const e = prep.envoi;
     const ar = e && String(e.indice) !== String(n) ? ` (annule et remplace l'indice ${e.indice})` : "";
-    return `${code} ${nom} - Fiche de préparation de chantier - Indice ${n}${ar}`;
+    return `${code} ${nom} - Fiche de préparation de chantier${estBattu() ? " BATTU" : ""} - Indice ${n}${ar}`;
   }
   function texteMessage(n) {
     const e = prep.envoi, inf = prep.infos;
     const ar = e && String(e.indice) !== String(n) ? `, qui annule et remplace l'indice ${e.indice}` : "";
     const lignes = ["Bonjour,", "",
-      `Vous trouverez ci-joint la fiche de préparation du chantier ${code} ${nom}, indice ${n}${ar}${planJoint() ? ", ainsi que le plan d'accès" : ""}.`];
+      `Vous trouverez ci-joint la fiche de préparation${estBattu() ? " battu" : ""} du chantier ${code} ${nom}, indice ${n}${ar}${planJoint() ? ", ainsi que le plan d'accès" : ""}.`];
     const chg = changements();
     if (e && chg.length) lignes.push("", `Changements depuis l'indice ${e.indice} :`, ...chg.map((l) => "- " + l));
     const duree = inf.duree === "" || inf.duree == null ? "" : ` pour ${typeof inf.duree === "number" ? fr(inf.duree) : inf.duree} ${String(inf.dureeUnite).toLowerCase()}`;
@@ -3109,7 +3355,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("envPlanCoche").hidden = !!plan || !gen; $("envPlanApercu").hidden = !!plan || !gen;
     if (!objetTouche) $("envObjet").value = texteObjet(n);
     if (!msgTouche) $("envMessage").value = texteMessage(n);
-    $("envNomPdf").textContent = P.nomPdf(code, n);
+    $("envNomPdf").textContent = nomFiche(n);
     $("envPlanNom").textContent = plan ? plan.nom : gen ? nomPlan(n) : "aucun plan";
     $("pjNomGarde").textContent = nomGarde(n);
     $("envThInd").textContent = `${code} · indice ${n}`;
@@ -3200,7 +3446,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       pagesPdf.push({ img, hMm });
       doc.addImage(img, "JPEG", M, M, L, Math.min(H, hMm));
-      doc.setProperties({ title: `${code} - Fiche de préparation - Indice ${indice}` });
+      doc.setProperties({ title: `${code} - Fiche de préparation${estBattu() ? " battu" : ""} - Indice ${indice}` });
       return doc.output("blob");
     } finally {
       prep.indice = sauve; indicePdf = null;
@@ -3284,7 +3530,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const n = indiceEnvoi();
       const blob = await genererPdf(n);
       $("envStatus").textContent = "";
-      ouvrirApercu(blob, P.nomPdf(code, n), pagesPdf);
+      ouvrirApercu(blob, nomFiche(n), pagesPdf);
     } catch (e) { $("envStatus").textContent = ""; erreur("Aperçu impossible", e.message); }
     finally { boutonsEnvoi(true); }
   });
@@ -3292,7 +3538,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!pret) return;
     boutonsEnvoi(false); $("envStatus").textContent = "Création du PDF…";
     try {
-      const nomF = P.nomPdf(code, indiceEnvoi());
+      const nomF = nomFiche(indiceEnvoi());
       const blob = await genererPdf(indiceEnvoi());
       const r = await enregistrerSous(blob, nomF);
       if (r === "annule") { $("envStatus").textContent = ""; return; }
@@ -3314,7 +3560,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("fts-serveur-change", () => afficherServeur());
   /** Noms des PDF du prochain envoi, dans l'ordre */
   function fichiersPrevus(n) {
-    const l = [P.nomPdf(code, n)];
+    const l = [nomFiche(n)];
     if (plan) l.push(nomPlanAutre(n)); else if (planJoint()) l.push(nomPlan(n));
     l.push(nomGarde(n));
     return l;
@@ -3452,7 +3698,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     boutonsEnvoi(false);
-    const nomPdf = P.nomPdf(code, n);
+    const nomPdf = nomFiche(n);
     let pdf, pdfPlanEnvoye = null;
     try {
       st.textContent = "Création du PDF…";
@@ -3624,7 +3870,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("pfApercu").addEventListener("click", async () => {
     if (!pret) return;
     const b = $("pfApercu"); b.disabled = true;
-    try { const n = P.prochainIndice(prep, estModifiee()); const blob = await genererPdf(n); ouvrirApercu(blob, P.nomPdf(code, n), pagesPdf); }
+    try { const n = P.prochainIndice(prep, estModifiee()); const blob = await genererPdf(n); ouvrirApercu(blob, nomFiche(n), pagesPdf); }
     catch (e) { erreur("Aperçu impossible", e.message); } finally { b.disabled = false; }
   });
 
@@ -3637,16 +3883,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const pieuxSeul = () => aPieux() && !techniques().some((t) => t === "Micropieux" || t === "Battage");
   /** Barre « Activité du chantier » (seulement si le chantier a des pieux) */
   function pxMonter() {
-    if (!aPieux()) { $("pxActivites").hidden = true; return; }
-    const autres = techniques().filter((t) => t !== "Pieux");
-    $("pxActBoutons").innerHTML = [...autres.slice(0, 1), "Pieux"].map((t) => `<button type="button" data-act="${escA(t)}">${esc(t === "Pieux" ? "PIEUX" : autres.map((x) => x.toUpperCase()).join(" / "))}</button>`).join("");
-    $("pxActNote").textContent = pieuxSeul() ? "" : "une note de calcul par activité";
+    // Une fiche par activité (30/11/2026) : la barre n'apparaît que si le chantier en a plusieurs
+    const acts = ["Micropieux", "Battage", "Pieux"].filter((t) => techniques().includes(t));
+    if (acts.length < 2) { $("pxActivites").hidden = true; if (pieuxSeul()) pxActiver(true); return; }
+    $("pxActBoutons").innerHTML = acts.map((t) => `<button type="button" data-act="${escA(t)}">${esc(t.toUpperCase())}</button>`).join("");
+    $("pxActNote").textContent = "une fiche de préparation par activité";
     $("pxActivites").hidden = false;
     pxActiver(pieuxSeul() || location.hash === "#pieux");
   }
   function pxActiver(on) {
     px.actif = on;
-    document.querySelectorAll("#pxActBoutons button").forEach((b) => b.classList.toggle("on", (b.dataset.act === "Pieux") === on));
+    document.querySelectorAll("#pxActBoutons button").forEach((b) => b.classList.toggle("on", on ? b.dataset.act === "Pieux" : b.dataset.act === (estBattu() ? "Battage" : "Micropieux")));
     $("pxPage").hidden = !on;
     $("prTabs").style.display = on ? "none" : ""; $("prStatus").style.display = on ? "none" : "";
     document.querySelectorAll("#svPage > .sv-tab").forEach((x) => { x.style.display = on ? "none" : ""; });
@@ -3656,7 +3903,8 @@ document.addEventListener("DOMContentLoaded", () => {
   $("pxActBoutons").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-act]"); if (!b) return;
     pxActiver(b.dataset.act === "Pieux");
-    history.replaceState(null, "", b.dataset.act === "Pieux" ? "#pieux" : location.pathname + location.search);
+    if (b.dataset.act !== "Pieux") basculer(b.dataset.act === "Battage" ? "battu" : "mpx");
+    history.replaceState(null, "", b.dataset.act === "Pieux" ? "#pieux" : b.dataset.act === "Battage" ? "#battu" : location.pathname + location.search);
   });
   async function pxCharger() {
     if (px.charge) return pxAfficher();

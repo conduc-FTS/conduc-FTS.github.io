@@ -181,7 +181,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .pa-b3 { display: grid; grid-template-columns: .9fr 1fr 1.25fr; gap: 6px; padding: 0 12px 12px; }
 .pa-b3 .sv-btn { display: flex; align-items: center; gap: 4px; white-space: nowrap; padding-left: 4px; padding-right: 4px; justify-content: center; font-size: .8rem; }
 .pa-boite-z { min-width: 0; }
-.pa-boite { position: sticky; top: 12px; margin: 0; padding: 12px 14px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; } /* 01/12/2026 : ne déborde plus de l'écran */
+.pa-boite { position: sticky; top: calc(var(--sv-top-h, 72px) + 12px); margin: 0; padding: 12px 14px; max-height: calc(100vh - var(--sv-top-h, 72px) - 24px); overflow-y: auto; overscroll-behavior: contain; } /* 01/12/2026 : s'arrête sous la barre du haut (qui reste affichée) et ne déborde plus de l'écran */
 .pa-bh { font-weight: 800; font-size: .95rem; margin-bottom: 8px; } .pa-bh small { font-weight: 500; color: var(--text-sub); font-size: .74rem; }
 .pa-grp { margin-bottom: 9px; } .pa-grp h4 { margin: 0 0 5px; font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-sub); }
 .pa-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
@@ -315,7 +315,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .pr-og-note { font-size: .78rem; color: var(--text-sub); }
 .pf-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .pf-main { min-width: 0; }
-.pf-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 14px; }
+.pf-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: calc(var(--sv-top-h, 72px) + 14px); }
 .pf-side .sv-card { margin: 0; }
 /* Écrans de bureau 1366 px : panneau plus étroit, fiche à 96 % pour qu'elle tienne sans défiler */
 @media (max-width: 1500px) { .pf-grid { grid-template-columns: minmax(0, 1fr) 260px; } .pf-main .fp-zone { padding: 8px; } #fichePage { zoom: .96; } .pr-og-note { display: none; } }
@@ -675,7 +675,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
           <label><input type="checkbox" id="dpFiche" checked> <b>Fiche de préparation</b> <span id="dpFicheInfo"></span></label>
           <label id="dpPlanLigne"><input type="checkbox" id="dpPlan" checked> <b>Plan d'accès</b> <span>onglet 2</span></label>
           <div class="pe-dp-b"><button type="button" class="sv-btn" id="pgApercu">🔍 Aperçu</button><button type="button" class="sv-btn" id="pgImprimer">🖨️ Imprimer</button><button type="button" class="sv-btn pri" id="pgPdf">💾 Enregistrer</button></div>
-          <span class="pe-dp-s" id="dpStatut">💾 Enregistrer : sur le serveur FTS et/ou dans le Drive (dossier du chantier), au choix.</span>
+          <span class="pe-dp-s" id="dpStatut">💾 Enregistrer : fiche, plan d'accès et page de garde, sur le serveur FTS et/ou dans le Drive (dossier du chantier), au choix.</span>
         </div>
       </div>
     </section>
@@ -981,6 +981,15 @@ document.addEventListener("DOMContentLoaded", () => {
     menuMobile: [{ label: "💾 Enregistrer", action: () => enregistrer() }],
     onSession: (c) => { if (c) charger(); else if (!pret) $("prStatus").textContent = "Connecte-toi pour ouvrir la préparation."; },
   });
+
+  // Hauteur de la barre du haut (fixe à l'écran) : les colonnes qui suivent le défilement s'arrêtent dessous
+  function majHautEntete() {
+    const t = document.querySelector(".sv-top");
+    if (t && t.offsetHeight) document.documentElement.style.setProperty("--sv-top-h", `${t.offsetHeight}px`);
+  }
+  majHautEntete();
+  window.addEventListener("resize", majHautEntete);
+  window.addEventListener("load", majHautEntete);
 
   // ─── Accès aux champs « data-k » ───────────────────────────────
   function lireK(k) { return k.split(".").reduce((o, x) => (o == null ? "" : o[x]), prep); }
@@ -3071,8 +3080,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ─── Aperçu / Imprimer / Enregistrer : les mêmes 3 boutons sur les 3 onglets (17/11/2026) ───
   /**
-   * Indice des documents, et « provisoire » tant que cet indice n'a pas été
-   * envoyé tel quel (fiche modifiée depuis, ou plan changé depuis l'envoi).
+   * Indice des documents (le prochain envoi). « provisoire » n'est plus utilisé
+   * pour les noms ni les PDF depuis le 01/12/2026.
    */
   function etatIndice(docu) {
     const mod = estModifiee(), n = P.prochainIndice(prep, mod);
@@ -3082,42 +3091,21 @@ document.addEventListener("DOMContentLoaded", () => {
   const NOMS_DOC = {
     fiche: (n) => nomFiche(n),
     plan: (n) => `${P.nomFichier(code)}_Plan-acces_Ind${P.nomFichier(n)}.pdf`,
-    garde: (n) => `${P.nomFichier(code)}_Dossier-papier_Ind${P.nomFichier(n)}.pdf`,
+    garde: (n) => nomGarde(n),
   };
-  const TITRES_DOC = { fiche: "Fiche de préparation", plan: "Plan d'accès", garde: "Dossier papier" };
-  function nomDoc(docu) {
-    const { n, provisoire } = etatIndice(docu), base = NOMS_DOC[docu](n);
-    return provisoire ? base.replace(/\.pdf$/i, "_PROVISOIRE.pdf") : base;
-  }
+  const TITRES_DOC = { fiche: "Fiche de préparation", plan: "Plan d'accès", garde: "Page de garde" };
+  // 01/12/2026 : plus de mention PROVISOIRE ; un document enregistré porte le même nom que celui de l'envoi
+  function nomDoc(docu) { return NOMS_DOC[docu](etatIndice(docu).n); }
   /** Version suivante du même fichier : _v2, _v3… (rien n'est jamais écrasé) */
   const avecVersion = (nomF, v) => (v < 2 ? nomF : nomF.replace(/\.pdf$/i, `_v${v}.pdf`));
   async function pdfDoc(docu) {
     if (docu === "fiche") { afficherFiche(); const blob = await genererPdf(etatIndice("fiche").n); return { blob, pages: pagesPdf.slice() }; }
     if (docu === "plan") { if (A.vide(prep.plan)) throw new Error("Plan vide : ajoute au moins un point GPS ou une vue."); return pdfPlan(); }
-    return pdfDossier();
+    return pdfPageGarde();
   }
-  /** Même PDF, avec « PROVISOIRE » en travers de chaque page */
-  function pdfProvisoire(pages, titre) {
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
-    pages.forEach((pg, i) => {
-      if (i) doc.addPage();
-      if (pg.pleinePage) doc.addImage(pg.img, "JPEG", 0, 0, 210, 297);
-      else doc.addImage(pg.img, "JPEG", 10, 10, 190, pg.hMm);
-      doc.saveGraphicsState();
-      doc.setGState(new doc.GState({ opacity: 0.2 }));
-      doc.setFont("helvetica", "bold"); doc.setFontSize(90); doc.setTextColor(200, 0, 0);
-      const t = "PROVISOIRE", w = doc.getTextWidth(t), an = 40, r = (an * Math.PI) / 180;
-      doc.text(t, 105 - (w / 2) * Math.cos(r), 160 + (w / 2) * Math.sin(r), { angle: an });
-      doc.restoreGraphicsState();
-    });
-    doc.setProperties({ title: `${code} - ${titre} (provisoire)` });
-    return doc.output("blob");
-  }
-  async function blobDoc(docu) {
-    const d = await pdfDoc(docu);
-    return etatIndice(docu).provisoire ? pdfProvisoire(d.pages, TITRES_DOC[docu]) : d.blob;
-  }
+  async function blobDoc(docu) { return (await pdfDoc(docu)).blob; }
+  /** Documents enregistrés ensemble : fiche, plan d'accès (s'il est fait), page de garde */
+  const docsAEnregistrer = () => ["fiche", ...(A.vide(prep.plan) ? [] : ["plan"]), "garde"];
   function prefsEnreg() {
     try { return { srv: true, drive: true, ...JSON.parse(localStorage.getItem("fts_enreg_dest") || "{}") }; } catch (e) { return { srv: true, drive: true }; }
   }
@@ -3172,17 +3160,17 @@ document.addEventListener("DOMContentLoaded", () => {
   function fermerEnregistrer() { if (egOuvert) { egOuvert.el.remove(); egOuvert = null; } }
   document.addEventListener("pointerdown", (e) => { if (egOuvert && !egOuvert.occupe && !egOuvert.el.contains(e.target) && !egOuvert.btn.contains(e.target)) fermerEnregistrer(); });
   /** Petite fenêtre sous le bouton « Enregistrer » : serveur FTS et/ou Drive (dernier choix retenu) */
-  function ouvrirEnregistrer(btn, docu) {
+  function ouvrirEnregistrer(btn) {
     if (egOuvert && egOuvert.btn === btn) return fermerEnregistrer();
     fermerEnregistrer();
-    const pr = prefsEnreg(), { n, provisoire } = etatIndice(docu), srvIci = srvDispo();
+    const pr = prefsEnreg(), srvIci = srvDispo(), docs = docsAEnregistrer();
     const el = document.createElement("div");
     el.className = "eg";
-    el.innerHTML = `<h3>💾 Enregistrer · ${esc(TITRES_DOC[docu])}<button type="button" data-x title="Fermer">✕</button></h3>
+    el.innerHTML = `<h3>💾 Enregistrer les documents<button type="button" data-x title="Fermer">✕</button></h3>
       <label class="eg-o${srvIci ? "" : " att"}"><input type="checkbox" data-d="srv" ${pr.srv ? "checked" : ""}><span><b>🗄️ Serveur FTS</b><small>${srvIci ? `dossier ${esc(code)} › ${SRV_CHEMIN.map(esc).join(" › ")}` : "pas accessible sur cet appareil : copie Drive mise en attente, déposée depuis un PC du bureau"}</small></span></label>
       <label class="eg-o"><input type="checkbox" data-d="drive" ${pr.drive ? "checked" : ""}><span><b>📁 Google Drive</b><small>dossier du chantier › ${esc(P.NOM_DOSSIER)}</small></span></label>
-      <div class="eg-nom">${esc(nomDoc(docu))}</div>
-      ${provisoire ? `<div class="eg-av">Indice ${esc(String(n))} pas encore envoyé : le fichier porte la mention <b>PROVISOIRE</b>, dans son nom et sur le PDF.</div>` : ""}
+      ${docs.map((d) => `<div class="eg-nom">${esc(nomDoc(d))}</div>`).join("")}
+      ${docs.includes("plan") ? "" : `<div class="eg-av">Plan d'accès pas encore fait (onglet 2) : il n'est pas enregistré.</div>`}
       <button type="button" class="sv-btn pri eg-go" data-go>Enregistrer</button>
       <button type="button" class="eg-dl" data-dl>ou télécharger sur ce PC</button>
       <div class="eg-st"></div>`;
@@ -3210,12 +3198,16 @@ document.addEventListener("DOMContentLoaded", () => {
       el.querySelectorAll("button, input").forEach((b) => { b.disabled = true; });
       egOuvert.occupe = true;
       try {
-        if (dl) { st("Création du PDF…"); telecharger(await blobDoc(docu), nomDoc(docu)); fermerEnregistrer(); FTSShell.toast("⬇️ PDF téléchargé (dossier Téléchargements)"); return; }
-        const res = await enregistrerDoc(docu, { srv: coche("srv"), drive: coche("drive") }, st);
+        if (dl) {
+          for (const d of docs) { st(`Création du PDF : ${esc(TITRES_DOC[d])}…`); telecharger(await blobDoc(d), nomDoc(d)); }
+          fermerEnregistrer(); FTSShell.toast(`⬇️ ${docs.length} PDF téléchargés (dossier Téléchargements)`); return;
+        }
+        const res = [];
+        for (const d of docs) res.push({ d, ...(await enregistrerDoc(d, { srv: coche("srv"), drive: coche("drive") }, (t) => st(`${esc(TITRES_DOC[d])} · ${t}`))) });
         fermerEnregistrer();
-        const ok = !res.msgs.some((m) => /^⚠️/.test(m));
-        await boite({ icone: ok ? "✅" : "⚠️", titre: ok ? "PDF enregistré" : "Enregistrement incomplet",
-          html: `<div class="eg-nom" style="margin:0 0 8px">${esc(res.nomF)}</div>${res.v > 1 ? `<div style="margin-bottom:6px">Une version existait déjà : celle-ci est la <b>version ${res.v}</b> (l'ancienne est gardée).</div>` : ""}${res.msgs.map((m) => `<div>${esc(m)}</div>`).join("")}`,
+        const ok = !res.some((r) => r.msgs.some((m) => /^⚠️/.test(m)));
+        await boite({ icone: ok ? "✅" : "⚠️", titre: ok ? `${res.length} PDF enregistrés` : "Enregistrement incomplet",
+          html: res.map((r) => `<div class="eg-nom" style="margin:6px 0 4px">${esc(r.nomF)}</div>${r.v > 1 ? `<div style="font-size:.85em">Une version existait déjà : celle-ci est la <b>version ${r.v}</b> (l'ancienne est gardée).</div>` : ""}${r.msgs.map((m) => `<div style="font-size:.85em">${esc(m)}</div>`).join("")}`).join(""),
           boutons: [{ lib: "OK", val: true, cls: "pri" }] });
       } catch (err) {
         if (egOuvert) { egOuvert.occupe = false; st(`<span style="color:#B42318">⚠️ ${esc(err.message)}</span>`); el.querySelectorAll("button, input").forEach((b) => { b.disabled = false; }); majGo(); }
@@ -3231,16 +3223,13 @@ document.addEventListener("DOMContentLoaded", () => {
     f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { window.open(url, "_blank"); } };
     f.src = url;
   }
-  $("pfEnregistrer").addEventListener("click", (e) => { if (pret) ouvrirEnregistrer(e.currentTarget, "fiche"); });
-  $("paEnregistrer").addEventListener("click", (e) => {
-    if (A.vide(prep.plan)) return erreur("Plan vide", "Ajoute au moins un point GPS ou une vue.");
-    ouvrirEnregistrer(e.currentTarget, "plan");
-  });
+  $("pfEnregistrer").addEventListener("click", (e) => { if (pret) ouvrirEnregistrer(e.currentTarget); });
+  $("paEnregistrer").addEventListener("click", (e) => { if (pret) ouvrirEnregistrer(e.currentTarget); });
   $("paImprimer").addEventListener("click", async () => {
     if (A.vide(prep.plan)) return erreur("Plan vide", "Ajoute au moins un point GPS ou une vue.");
     try { imprimerPdf((await pdfPlan()).blob); } catch (e) { erreur("Impression impossible", e.message); }
   });
-  $("pgPdf").addEventListener("click", (e) => ouvrirEnregistrer(e.currentTarget, "garde"));
+  $("pgPdf").addEventListener("click", (e) => { if (pret) ouvrirEnregistrer(e.currentTarget); });
 
 
   // ─── Envoi (fiche PDF + plan d'accès par mail) ─────────────────
@@ -3661,10 +3650,17 @@ document.addEventListener("DOMContentLoaded", () => {
     if (srv && srv.ok) {
       st.textContent = "Dépôt sur le serveur FTS…";
       try {
-        const res = await FTSServeur.deposer(srv.dossier, SRV_CHEMIN, copies.map(({ nom, blob }) => ({ nom, blob })));
+        // Même nom déjà présent (document enregistré avant l'envoi) : la version envoyée prend _v2, _v3… (01/12/2026)
+        const aDeposer = [];
+        for (const c of copies) {
+          let v = 1, nomF = c.nom;
+          while (v < 60 && (await FTSServeur.existeDans(srv.dossier, SRV_CHEMIN, nomF))) nomF = avecVersion(c.nom, ++v);
+          aDeposer.push({ nom: nomF, blob: c.blob });
+        }
+        const res = await FTSServeur.deposer(srv.dossier, SRV_CHEMIN, aDeposer);
         const ko = res.filter((r) => r.statut === "erreur");
         const dep = res.filter((r) => r.statut === "depose").length, deja = res.filter((r) => r.statut === "deja").length;
-        attente = copies.filter((c) => ko.some((k) => k.nom === c.nom));
+        attente = copies.filter((c, i) => ko.some((k) => k.nom === aDeposer[i].nom));
         note = ` · 🗄️ ${dep} PDF déposé${dep > 1 ? "s" : ""} sur le serveur${deja ? ` (${deja} déjà présent${deja > 1 ? "s" : ""}, laissé${deja > 1 ? "s" : ""} tel${deja > 1 ? "s" : ""} quel${deja > 1 ? "s" : ""})` : ""}`;
         if (ko.length) note += ` · ⚠️ ${ko.length} non déposé${ko.length > 1 ? "s" : ""} : ${ko[0].erreur}`;
       } catch (err) { note = ` · ⚠️ serveur : ${err.message}`; }

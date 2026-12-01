@@ -379,6 +379,7 @@ document.addEventListener("DOMContentLoaded", () => {
         techniques: FTSDrive.techniquesChantier ? FTSDrive.techniquesChantier(meta) : [],
         micropieuxPrevus: meta.micropieuxPrevus || 0,
         dureeChantier: meta.dureeChantier || 0,
+        conducteur: meta.conducteur || "", // proposé en copie du stock de fin de mois
         avancement: avancement || (cache && cache.avancement) || null,
         activite: (activite || []).map((f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, size: f.size, createdTime: f.createdTime, modifiedTime: f.modifiedTime, webViewLink: f.webViewLink })),
         maj: Date.now(),
@@ -428,6 +429,12 @@ document.addEventListener("DOMContentLoaded", () => {
   if (window.FTSStock) FTSStock.monter($("stockBandeau"), {
     getChantierActif,
     toast,
+    // conducteur attribué au chantier (proposé en copie du mail de stock)
+    conducteurChantier: () => {
+      const a = getChantierActif();
+      const c = a && lireJSON(PREFIXE_ACCUEIL + a.id, null);
+      return (c && c.conducteur) || "";
+    },
     // secours si le compte de la tablette n'est pas dans Personnel FTS
     techniquesChantier: () => {
       const a = getChantierActif();

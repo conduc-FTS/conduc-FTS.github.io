@@ -6,7 +6,8 @@
  *  - bandeau sous les 4 applications : rappel 2 jours ouvrés avant, « aujourd'hui »
  *    le dernier jour ouvré, puis en rouge les 3 premiers jours ouvrés du mois
  *    suivant si ce n'est pas fait ; ensuite plus rien sur la tablette ;
- *  - on compte : palettes de ciment COMPLÈTES, et les tubes de chaque diamètre
+ *  - on compte : palettes de ciment COMPLÈTES par type (32,5, PMES, ou autre
+ *    type écrit à la main — 01/12/2026), et les tubes de chaque diamètre
  *    en 1,50 m et en 3 m ;
  *  - uniquement pour les chefs MICROPIEUX (catégorie « MICROPIEUX » ou « LES
  *    DEUX » dans Personnel FTS, retrouvés par l'e-mail du compte de la
@@ -16,7 +17,9 @@
  *    même mois remplace le précédent (correction possible tant que le
  *    bandeau est affiché) ;
  *  - enregistré dans l'onglet « Stock » du suivi du chantier + mail simple à
- *    m.buchon@fts-btp.fr ;
+ *    m.buchon@fts-btp.fr, avec en copie le conducteur choisi par le chef
+ *    (liste « Conducteurs » de Personnel FTS ; proposé : dernier choix pour ce
+ *    chantier, sinon le conducteur attribué au chantier — 01/12/2026) ;
  *  - fonctionne sans réseau : l'envoi attend sur la tablette et part tout
  *    seul (étapes mémorisées : suivi puis mail, jamais de doublon).
  *
@@ -26,16 +29,23 @@ const FTSStock = (() => {
   const DESTINATAIRES = ["m.buchon@fts-btp.fr"];
   const DIAMETRES = ["60", "73", "88,9", "114", "127", "139,7", "177,8"];
   const LONGUEURS = ["1,50 m", "3 m"];
+  // Types de ciment proposés (+ une ligne « Autre » à écrire) ; ligne du suivi : « Ciment 32,5 (palettes complètes) »
+  const CIMENTS = [{ id: "stkC325", type: "32,5" }, { id: "stkCpmes", type: "PMES" }];
+  const articleCiment = (type) => (type ? `Ciment ${type} (palettes complètes)` : "Ciment (palettes complètes)");
+  const estCiment = (l) => /^Ciment\b/.test(l.article || "");
+  const typeCiment = (l) => { const m = /^Ciment (.+) \(palettes complètes\)$/.exec(l.article || ""); return m ? m[1] : ""; };
   const JOURS_AVANT = 2;   // rappel : jours ouvrés avant le dernier jour ouvré
   const JOURS_APRES = 3;   // rattrapage : premiers jours ouvrés du mois suivant
   const CLE_ATTENTE = "fts_stock_attente";
   const CLE_FAITS = "fts_stock_faits";
+  const CLE_CC = "fts_stock_cc"; // chantierId → e-mail du conducteur en copie ("" = personne)
   const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 
   let opts = {};
   let zone = null;
   let envoiEnCours = null;
+  let conds = []; // conducteurs de travaux { nom, prenom, email }
   const verifies = {}; // cle → true quand l'onglet Stock a été relu pendant cette visite
 
   // ─── Petits outils ───────────────────────────────────────────
@@ -118,7 +128,13 @@ const FTSStock = (() => {
   const enAttente = (chantierId, mois) => attente().find((x) => x.chantierId === chantierId && x.mois === mois) || null;
 
   function totalTubes(lignes) { return lignes.filter((l) => l.article === "Tube").reduce((s, l) => s + (Number(l.quantite) || 0), 0); }
-  function totalPalettes(lignes) { const l = lignes.find((x) => x.article === "Ciment (palettes complètes)"); return l ? Number(l.quantite) || 0 : 0; }
+  function totalPalettes(lignes) { return lignes.filter(estCiment).reduce((s, l) => s + (Number(l.quantite) || 0), 0); }
+  /** « 4 palettes 32,5 · 2 palettes PMES » */
+  function texteCiment(lignes) {
+    const l = lignes.filter((x) => estCiment(x) && Number(x.quantite));
+    if (!l.length) return "aucune palette complète";
+    return l.map((x) => { const q = Number(x.quantite); return `${q} palette${q > 1 ? "s" : ""}${typeCiment(x) ? " " + typeCiment(x) : " (type non précisé)"}`; }).join(" · ");
+  }
   function resume(lignes) { const p = totalPalettes(lignes), t = totalTubes(lignes); return `${p} palette${p > 1 ? "s" : ""} de ciment · ${t} tube${t > 1 ? "s" : ""}`; }
 
   // ─── Qui doit faire le stock ? (chefs micropieux) ─────────────
@@ -184,6 +200,30 @@ const FTSStock = (() => {
       const l = precedent.lignes.find((x) => x.article === article && (x.diametre || "") === (diametre || "") && (x.longueur || "") === (longueur || ""));
       return l && Number(l.quantite) ? Number(l.quantite) : "";
     };
+    // Ciment déjà saisi d'un autre type que 32,5 / PMES (ou ancien stock sans type) → ligne « Autre »
+    const autre = (() => {
+      const l = precedent && precedent.lignes ? precedent.lignes.find((x) => estCiment(x) && Number(x.quantite) && !CIMENTS.some((c) => c.type === typeCiment(x))) : null;
+      return l ? { type: typeCiment(l), q: Number(l.quantite) } : { type: "", q: "" };
+    })();
+    // Conducteur en copie : stock déjà saisi → dernier choix sur ce chantier → conducteur du chantier
+    const ccInitial = (() => {
+      if (precedent && Array.isArray(precedent.cc)) return precedent.cc[0] || "";
+      const m = lire(CLE_CC, {});
+      if (Object.prototype.hasOwnProperty.call(m, ch.id)) return m[ch.id];
+      const nom = opts.conducteurChantier ? opts.conducteurChantier() : "";
+      const k = nom && window.FTSPersonnel ? FTSPersonnel.cle(nom) : "";
+      const c = k ? conds.find((x) => FTSPersonnel.cle(`${x.prenom} ${x.nom}`) === k) : null;
+      return c ? c.email : "";
+    })();
+    const moi = ((window.FTSAuth && FTSAuth.emailMemorise && FTSAuth.emailMemorise()) || "").toLowerCase();
+    const condsVus = conds.filter((c) => c.email !== moi); // jamais soi-même en copie
+    let cc = condsVus.some((c) => c.email === ccInitial) ? ccInitial : "";
+    const nomCond = (c) => `${c.prenom} ${c.nom}`.toLowerCase().replace(/(^|[\s-])(\S)/g, (m, a, l) => a + l.toUpperCase());
+    const piedTexte = () => {
+      if (!enLigne()) return "📡 Pas de réseau : le stock partira dès que la tablette capte.";
+      const c = conds.find((x) => x.email === cc);
+      return `Envoyé au bureau (m.buchon)${c ? ` avec ${esc(nomCond(c))} en copie` : ""} et enregistré dans le suivi du chantier.`;
+    };
     const auj = new Date();
     const ancien = document.getElementById("popStock");
     if (ancien) ancien.remove();
@@ -194,21 +234,31 @@ const FTSStock = (() => {
       <div class="pop-h"><span id="popStockTitre">📦 Stock de fin de mois — ${esc(p.libelle)} ${p.a}<small>${esc(ch.name)} · compté le ${esc(jourLong(auj))}${p.phase !== "jour" && !(p.phase === "apres" && +jour0(auj) <= +p.dernier) ? ` (dernier jour ouvré : ${esc(jourLong(p.dernier))})` : ""}</small></span><button type="button" class="pop-x" data-fermer aria-label="Fermer">✕</button></div>
       <div class="pop-b">
         ${precedent ? `<div class="stk-info">${precedent.distant ? "Stock déjà envoyé pour ce mois" : "Tu corriges le stock déjà saisi"} : le nouvel envoi remplacera l'ancien.</div>` : ""}
-        <div class="stk-sec">CIMENT</div>
-        <div class="stk-row"><div class="n">Palettes de ciment complètes<small>ne compte pas les palettes entamées</small></div>${stepper("stkCiment", val("Ciment (palettes complètes)", "", ""))}</div>
+        <div class="stk-sec">CIMENT <small>· palettes complètes seulement, pas les palettes entamées</small></div>
+        ${CIMENTS.map((c) => `<div class="stk-row"><div class="n">Ciment ${esc(c.type)}</div>${stepper(c.id, val(articleCiment(c.type), "", ""))}</div>`).join("")}
+        <div class="stk-row"><div class="n stk-autre">Autre ciment <input id="stkCautreType" type="text" maxlength="30" placeholder="type (ex : CEM 52,5)" value="${esc(autre.type)}" autocomplete="off"></div>${stepper("stkCautre", autre.q)}</div>
         <div class="stk-sec" style="margin-top:10px">TUBES RESTANTS <small>(laisse vide = 0)</small></div>
         <table class="stk-tb"><thead><tr><th>Diamètre</th>${LONGUEURS.map((l) => `<th>Tubes ${l}</th>`).join("")}</tr></thead><tbody>
           ${DIAMETRES.map((d) => `<tr><td>Ø ${d}</td>${LONGUEURS.map((l) => `<td>${stepper(idTube(d, l), val("Tube", d, l))}</td>`).join("")}</tr>`).join("")}
         </tbody></table>
         <div class="stk-sec" style="margin-top:12px">REMARQUE (FACULTATIF)</div>
         <textarea id="stkRemarque" maxlength="400" placeholder="Ex : 2 palettes abîmées par la pluie, tubes Ø114 à rapatrier au dépôt…">${esc((precedent && precedent.remarque) || "")}</textarea>
+        ${condsVus.length ? `<div class="stk-sec" style="margin-top:12px">CONDUCTEUR DE TRAVAUX EN COPIE <small>· le mail part à Marielle Buchon</small></div>
+        <div class="stk-cc" role="group" aria-label="Conducteur en copie">${condsVus.map((c) => `<button type="button" data-cc="${esc(c.email)}" aria-pressed="${c.email === cc}">${esc(nomCond(c))}</button>`).join("")}<button type="button" data-cc="" aria-pressed="${!cc}">Personne</button></div>` : ""}
       </div>
-      <div class="stk-f"><span class="m">${enLigne() ? "Envoyé au bureau (m.buchon) et enregistré dans le suivi du chantier." : "📡 Pas de réseau : le stock partira dès que la tablette capte."}</span><button type="button" class="stk-b" data-fermer>Annuler</button><button type="button" class="stk-b p" id="stkEnvoyer">Envoyer le stock</button></div>
+      <div class="stk-f"><span class="m" id="stkPied">${piedTexte()}</span><button type="button" class="stk-b" data-fermer>Annuler</button><button type="button" class="stk-b p" id="stkEnvoyer">Envoyer le stock</button></div>
     </div>`;
     document.body.appendChild(ov);
     const fermer = () => ov.remove();
     ov.addEventListener("click", (e) => {
       if (e.target === ov || e.target.closest("[data-fermer]")) return fermer();
+      const bcc = e.target.closest("[data-cc]");
+      if (bcc) {
+        cc = bcc.dataset.cc;
+        ov.querySelectorAll("[data-cc]").forEach((b) => b.setAttribute("aria-pressed", String(b === bcc)));
+        ov.querySelector("#stkPied").innerHTML = piedTexte();
+        return;
+      }
       const plus = e.target.closest("[data-plus]"), moins = e.target.closest("[data-moins]");
       if (plus || moins) {
         const inp = ov.querySelector("#" + (plus || moins).dataset[plus ? "plus" : "moins"]);
@@ -216,14 +266,20 @@ const FTSStock = (() => {
         inp.value = v || "";
       }
     });
-    ov.querySelectorAll("input").forEach((i) => i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, "").slice(0, 4); }));
+    ov.querySelectorAll(".stk-st input").forEach((i) => i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, "").slice(0, 4); }));
     ov.querySelector("#stkEnvoyer").addEventListener("click", () => {
       const n = (id) => parseInt(ov.querySelector("#" + id).value, 10) || 0;
-      const lignes = [{ article: "Ciment (palettes complètes)", diametre: "", longueur: "", quantite: n("stkCiment") }];
+      const lignes = CIMENTS.map((c) => ({ article: articleCiment(c.type), diametre: "", longueur: "", quantite: n(c.id) }));
+      const typeAutre = ov.querySelector("#stkCautreType").value.trim().replace(/\s+/g, " ");
+      if (n("stkCautre")) {
+        if (!typeAutre) { alert("Écris le type de l'autre ciment (ex : CEM 52,5)."); ov.querySelector("#stkCautreType").focus(); return; }
+        lignes.push({ article: articleCiment(typeAutre), diametre: "", longueur: "", quantite: n("stkCautre") });
+      }
       DIAMETRES.forEach((d) => LONGUEURS.forEach((l) => { const q = n(idTube(d, l)); if (q) lignes.push({ article: "Tube", diametre: d, longueur: l, quantite: q }); }));
-      if (!lignes[0].quantite && lignes.length === 1 && !confirm("Aucune palette et aucun tube : le chantier n'a vraiment plus rien en stock ?")) return;
+      if (!totalPalettes(lignes) && !totalTubes(lignes) && !confirm("Aucune palette et aucun tube : le chantier n'a vraiment plus rien en stock ?")) return;
       const remarque = ov.querySelector("#stkRemarque").value.trim();
-      ajouter({ chantierId: ch.id, chantierName: ch.name, mois: p.mois, libelle: `${p.libelle} ${p.a}`, dateComptage: fr(auj), jourComptage: jourLong(auj), lignes, remarque, correction: !!precedent });
+      const m = lire(CLE_CC, {}); m[ch.id] = cc; ecrire(CLE_CC, m);
+      ajouter({ chantierId: ch.id, chantierName: ch.name, mois: p.mois, libelle: `${p.libelle} ${p.a}`, dateComptage: fr(auj), jourComptage: jourLong(auj), lignes, remarque, cc: cc ? [cc] : [], correction: !!precedent });
       fermer();
       if (opts.toast) opts.toast(enLigne() ? "📦 Stock enregistré : envoi en cours…" : "📦 Stock enregistré sur la tablette : il partira dès le retour du réseau.");
     });
@@ -247,7 +303,7 @@ const FTSStock = (() => {
       "",
       `${x.correction ? "Correction du stock" : "Stock"} de fin de mois (${x.libelle}) du chantier ${x.chantierName}, compté le ${x.jourComptage}/${x.dateComptage.slice(6)}${par ? " par " + par : ""}.`,
       "",
-      `Ciment : ${totalPalettes(x.lignes)} palette${totalPalettes(x.lignes) > 1 ? "s" : ""} complète${totalPalettes(x.lignes) > 1 ? "s" : ""}`,
+      `Ciment : ${texteCiment(x.lignes)}`,
       "",
       "Tubes :",
       ...(tubes.length ? tubes : ["- aucun tube"]),
@@ -270,11 +326,11 @@ const FTSStock = (() => {
             maj({ suivi: true });
           }
           if (!x.etapes.mail) {
-            await FTSGmail.envoyerTexte({ to: DESTINATAIRES, subject: `${x.correction ? "Correction - " : ""}Stock fin de mois ${x.libelle} - ${x.chantierName}`, body: texteMail(x, par) });
+            await FTSGmail.envoyerTexte({ to: DESTINATAIRES, cc: x.cc || [], subject: `${x.correction ? "Correction - " : ""}Stock fin de mois ${x.libelle} - ${x.chantierName}`, body: texteMail(x, par) });
             maj({ mail: true });
           }
           ecrire(CLE_ATTENTE, attente().filter((y) => y.id !== x.id));
-          noterFait(x.chantierId, x.mois, { resume: resume(x.lignes), par, le: Date.now(), lignes: x.lignes, remarque: x.remarque });
+          noterFait(x.chantierId, x.mois, { resume: resume(x.lignes), par, le: Date.now(), lignes: x.lignes, remarque: x.remarque, cc: x.cc || [] });
           if (opts.toast) opts.toast(`✅ Stock de ${x.libelle} envoyé au bureau.`);
         } catch (e) {
           console.warn("Stock de fin de mois : envoi reporté", e);
@@ -299,7 +355,10 @@ const FTSStock = (() => {
   }
   // Base Personnel FTS (copie locale de moins d'une heure, sinon relue)
   function chargerPersonnel() {
-    if (window.FTSPersonnel) FTSPersonnel.charger({ rapide: true }).catch(() => {}).then(rendre);
+    if (!window.FTSPersonnel) return;
+    FTSPersonnel.charger({ rapide: true }).catch(() => {}).then(rendre)
+      .then(() => (FTSPersonnel.conducteurs ? FTSPersonnel.conducteurs() : []))
+      .then((l) => { if (l && l.length) conds = l; }).catch(() => {});
   }
 
   return { monter, rendre, envoyer, periode, estOuvre, dernierOuvre, _texteMail: texteMail };

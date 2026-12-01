@@ -219,11 +219,37 @@ const FTSPersonnel = (() => {
   /** Copie allégée pour les tablettes : personnes ACTIVES hors encadrement (nom, prénom, catégorie, poste, e-mail). */
   async function publierListeTablette(forcer = false) {
     if (etat.source !== "sheet" || !window.FTSDrive || !FTSDrive.ecrireListeTablette) return false;
-    const cle = "fts_listes_pub_perso";
+    const cle = "fts_listes_pub_perso2"; // « 2 » : republie une fois pour ajouter l'onglet Conducteurs
     try { if (!forcer && Date.now() - Number(localStorage.getItem(cle) || 0) < 24 * 3600 * 1000) return false; } catch (e) {}
     await FTSDrive.ecrireListeTablette("Personnes", [EN_TETE_TABLETTE, ...etat.personnes.filter((p) => p.statut === "ACTIF" && !estEncadrement(p)).map((p) => [p.nom, p.prenom, p.categorie, p.poste, p.email, p.statut])]);
+    // Conducteurs de travaux (nom, prénom, e-mail) : le chef peut en mettre un en copie (stock de fin de mois)
+    await FTSDrive.ecrireListeTablette("Conducteurs", [["Nom", "Prénom", "E-mail"], ...conducteursDe(etat.personnes).map((p) => [p.nom, p.prenom, p.email])]);
     try { localStorage.setItem(cle, String(Date.now())); } catch (e) {}
     return true;
+  }
+
+  // ── Conducteurs de travaux (poste ou fonction d'encadrement), avec e-mail ──
+  const estConducteur = (p) => /CONDUCTEUR/.test(`${p.poste || ""} ${p.fonctionEnc || ""}`);
+  function conducteursDe(personnes) {
+    return personnes.filter((p) => p.statut === "ACTIF" && p.email && estConducteur(p))
+      .map((p) => ({ nom: p.nom, prenom: p.prenom, email: p.email }))
+      .sort((a, b) => (a.prenom + " " + a.nom).localeCompare(b.prenom + " " + b.nom, "fr"));
+  }
+  const CACHE_COND = "fts_conducteurs_cache";
+  /**
+   * Conducteurs pour la tablette : base Personnel FTS si lisible, sinon l'onglet
+   * « Conducteurs » publié par la Supervision, sinon la dernière copie locale.
+   */
+  async function conducteurs() {
+    const cache = () => { try { return JSON.parse(localStorage.getItem(CACHE_COND) || "null") || []; } catch (e) { return []; } };
+    const garder = (l) => { try { localStorage.setItem(CACHE_COND, JSON.stringify(l)); } catch (e) {} return l; };
+    if (etat.source === "sheet") return garder(conducteursDe(etat.personnes));
+    if (!connecte() || !FTSDrive.lireListeTablette) return cache();
+    try {
+      const l = await FTSDrive.lireListeTablette("Conducteurs");
+      if (!l) return cache();
+      return garder(l.filter((r) => r[2]).map((r) => ({ nom: majuscules(r[0]), prenom: majuscules(r[1]), email: String(r[2]).trim().toLowerCase() })));
+    } catch (e) { return cache(); }
   }
 
   /**
@@ -353,7 +379,7 @@ const FTSPersonnel = (() => {
 
   return {
     formatTel, CATEGORIES, POSTES, POSTES_CHANTIER, POSTES_ENCADREMENT, ACCES, ACCES_LIB, STATUTS, DEFAUT, NOM_CLASSEUR,
-    encadrement, estEncadrement, aEncadrement,
+    encadrement, estEncadrement, aEncadrement, conducteurs,
     charger, creer, enregistrer, verifier, publierListeTablette, manquantesDepuisAdresses, synchroniserPartages, toutes, actifs, chefs, parEmail, parNom, nomComplet, cle, majuscules,
     source: () => etat.source,
   };

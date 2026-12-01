@@ -89,10 +89,11 @@ const FTSGmail = (() => {
   }
 
   /** Mail texte simple, sans pièce jointe. */
-  async function envoyerTexte({ to, subject, body }) {
+  async function envoyerTexte({ to, cc, subject, body }) {
     const mime = [
       `From: me`,
       `To: ${to.join(", ")}`,
+      ...(cc && cc.length ? [`Cc: ${cc.join(", ")}`] : []),
       `Subject: ${encodeHeader(subject)}`,
       `MIME-Version: 1.0`,
       `Content-Type: text/plain; charset=UTF-8`,

@@ -758,6 +758,15 @@ const FTSDrive = (() => {
     return data.files || [];
   }
 
+  /**
+   * Déplace un fichier d'un dossier à un autre (il garde son identifiant).
+   * @returns {Promise<boolean>} false si Drive refuse (ex. droits insuffisants)
+   */
+  async function deplacerFichier(fileId, versId, depuisId) {
+    const res = await fetchAvecRetry(`${API_BASE}/files/${fileId}?addParents=${versId}&removeParents=${depuisId}&fields=id`, { method: "PATCH", headers: authHeader() });
+    return res.ok;
+  }
+
   async function deleteFile(fileId) {
     await fetchAvecRetry(`${API_BASE}/files/${fileId}`, { method: "DELETE", headers: authHeader() });
   }
@@ -1014,6 +1023,7 @@ const FTSDrive = (() => {
     getDossierModuleChantier,
     getDossierMachineFicheMateriel,
     findOrCreateFolder,
+    deplacerFichier,
     uploadFile,
     getFolderCreatedTime,
     getActiviteRecenteChantier,

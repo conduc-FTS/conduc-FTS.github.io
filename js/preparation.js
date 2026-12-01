@@ -707,9 +707,39 @@ const FTSPreparation = (() => {
   async function dossierPreparation(chantierId) {
     return FTSDrive.findOrCreateFolder(NOM_DOSSIER, chantierId);
   }
+  // Données de l'appli (01/12/2026) : preparation.json, ndc-pieux.json et photos du plan
+  // rangés dans PREPARATION › « _données appli », pour que le dossier PREPARATION
+  // ne montre que les PDF utiles (fiche, plan d'accès, page de garde).
+  const NOM_DONNEES = "_données appli";
+  const estDonneeAppli = (n) => n === NOM_FICHIER || n === "ndc-pieux.json" || /^plan-acces-vue\d+\.jpg$/i.test(n);
+  const dejaRange = new Set();
+  /** Dossier « _données appli » du chantier ; la 1re fois, y range les fichiers restés à la racine de PREPARATION */
+  async function dossierDonnees(chantierId) {
+    const prepId = await dossierPreparation(chantierId);
+    const id = await FTSDrive.findOrCreateFolder(NOM_DONNEES, prepId);
+    if (!dejaRange.has(chantierId)) {
+      dejaRange.add(chantierId);
+      try { await rangerDonnees(prepId, id); } catch (e) { console.warn("Rangement des données de préparation :", e); }
+    }
+    return id;
+  }
+  async function rangerDonnees(prepId, donneesId) {
+    const fichiers = (await FTSDrive.listFilesInFolder(prepId)).filter((f) => estDonneeAppli(f.name));
+    for (const f of fichiers) {
+      if (await FTSDrive.deplacerFichier(f.id, donneesId, prepId)) continue;
+      // Drive refuse de le déplacer : pour les .json, copie (si pas déjà faite) puis on essaie d'effacer l'ancien
+      if (/\.json$/i.test(f.name)) {
+        if (!(await FTSDrive.findFilesExact(f.name, donneesId)).length) {
+          const t = await FTSDrive.downloadFileText(f.id);
+          await FTSDrive.uploadFile(new Blob([t], { type: "application/json" }), f.name, "application/json", donneesId);
+        }
+        try { await FTSDrive.deleteFile(f.id); } catch (e) {}
+      }
+    }
+  }
   /** @returns {Promise<object|null>} préparation enregistrée, ou null */
   async function lire(chantierId) {
-    const dossierId = await dossierPreparation(chantierId);
+    const dossierId = await dossierDonnees(chantierId);
     const fichiers = await FTSDrive.findFilesExact(NOM_FICHIER, dossierId);
     if (!fichiers.length) return null;
     const texte = await FTSDrive.downloadFileText(fichiers[0].id);
@@ -737,7 +767,7 @@ const FTSPreparation = (() => {
    * @param {{battuSeul?: boolean}} [opts] chantier de battage seul : la fiche battu fait l'état « Préparation » du chantier
    */
   async function enregistrer(chantierId, prep, opts = {}) {
-    const dossierId = await dossierPreparation(chantierId);
+    const dossierId = await dossierDonnees(chantierId);
     const data = { ...prep, majLe: new Date().toISOString() };
     if (data.battu) { const { plan, ...b } = data.battu; data.battu = { ...b, majLe: data.majLe }; } // plan : celui du chantier, pas recopié
     const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
@@ -781,7 +811,7 @@ const FTSPreparation = (() => {
     fr1, texteD, texteL, texteTube, formaterSaisie, cleRecapActuelle,
     calculer, cleArticle, diametresPresents, tubesFiche,
     analyserCollage, lirePieux, fusionner,
-    nouvellePreparation, normaliser, lire, enregistrer, resume,
+    nouvellePreparation, normaliser, lire, enregistrer, resume, NOM_DONNEES, dossierDonnees,
     SECTIONS_BATTU, COLONNES_BATTU, nouvelleBattu, normaliserBattu,
     DESTINATAIRES, adresses, adresseValide, nomFichier, nomPdf, prochainIndice, comparer, clesChangees, texteEssais, epaisseurPour,
   };

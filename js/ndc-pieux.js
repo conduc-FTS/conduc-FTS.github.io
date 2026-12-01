@@ -253,7 +253,12 @@ const FTSNdcPieux = (() => {
   }
 
   // ── Drive ───────────────────────────────────────────────────────
-  async function dossier(chantierId) { return FTSDrive.findOrCreateFolder(NOM_DOSSIER, chantierId); }
+  // Rangée dans PREPARATION › « _données appli » depuis le 01/12/2026 (voir preparation.js)
+  const NOM_DONNEES = "_données appli";
+  async function dossier(chantierId) {
+    if (window.FTSPreparation && FTSPreparation.dossierDonnees) return FTSPreparation.dossierDonnees(chantierId);
+    return FTSDrive.findOrCreateFolder(NOM_DONNEES, await FTSDrive.findOrCreateFolder(NOM_DOSSIER, chantierId));
+  }
   /** @returns {Promise<object|null>} NDC pieux enregistrée, ou null */
   async function lire(chantierId) {
     const d = await dossier(chantierId);
@@ -266,7 +271,10 @@ const FTSNdcPieux = (() => {
   async function lireSansCreer(chantierId) {
     const d = await FTSDrive.findFolderExact(NOM_DOSSIER, chantierId);
     if (!d) return null;
-    const f = await FTSDrive.findFilesExact(NOM_FICHIER, d);
+    // D'abord « _données appli », sinon l'ancien emplacement (pas encore rangé)
+    const dd = await FTSDrive.findFolderExact(NOM_DONNEES, d);
+    let f = dd ? await FTSDrive.findFilesExact(NOM_FICHIER, dd) : [];
+    if (!f.length) f = await FTSDrive.findFilesExact(NOM_FICHIER, d);
     if (!f.length) return null;
     const texte = await FTSDrive.downloadFileText(f[0].id);
     try { return texte ? normaliser(JSON.parse(texte)) : null; } catch (e) { return null; }

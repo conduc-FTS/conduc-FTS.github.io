@@ -3004,11 +3004,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }));
     majMiniBientot(true);
   }
-  /** Enregistre dans PREPARATION les images nouvelles ou remplacées */
+  /** Enregistre dans PREPARATION › _données appli les images nouvelles ou remplacées */
   async function sauverImagesPlan() {
     const aEnvoyer = prep.plan.vues.map((v, i) => i).filter((i) => (imgsPlan[i] && imgsPlan[i].sale) || prep.plan.vues[i].retire);
     if (!aEnvoyer.length) return;
-    const dossier = await FTSDrive.findOrCreateFolder(P.NOM_DOSSIER, chantierId);
+    const dossier = await P.dossierDonnees(chantierId);
     for (const i of aEnvoyer) {
       const v = prep.plan.vues[i];
       if (v.retire) { if (v.fichierId) await FTSDrive.deleteFile(v.fichierId).catch(() => {}); v.fichierId = ""; delete v.retire; continue; }

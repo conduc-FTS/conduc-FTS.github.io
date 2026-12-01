@@ -182,18 +182,24 @@ const FTSPlanAcces = (() => {
   /** Flèche d'accès PL / VL : large, colorée, avec « PL » ou « VL » écrit dedans (toujours à l'endroit) */
   function flecheAcces(ctx, x1, y1, x2, y2, k, acces) {
     const coul = ACCES[acces] || ROUGE, L = Math.hypot(x2 - x1, y2 - y1), an = Math.atan2(y2 - y1, x2 - x1);
-    const e = 1.7 * k, tl = Math.min(6 * k, L * 0.6), tw = 3.4 * k;
+    // 01/12/2026 : trait 2× moins large (3,4 → 1,7 mm), pointe réduite d'un tiers ; « PL / VL » dans une pastille
+    const e = 0.85 * k, tl = Math.min(4 * k, L * 0.6), tw = 2.3 * k;
     ctx.save(); ctx.translate(x1, y1); ctx.rotate(an);
     ctx.beginPath();
     ctx.moveTo(0, -e); ctx.lineTo(L - tl, -e); ctx.lineTo(L - tl, -tw); ctx.lineTo(L, 0); ctx.lineTo(L - tl, tw); ctx.lineTo(L - tl, e); ctx.lineTo(0, e); ctx.closePath();
-    ctx.lineJoin = "round"; ctx.lineWidth = 0.7 * k; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.lineJoin = "round"; ctx.lineWidth = 0.6 * k; ctx.strokeStyle = "#fff"; ctx.stroke();
     ctx.fillStyle = coul; ctx.fill();
-    if (L - tl > 5 * k) {
-      const cx = (L - tl) / 2 + 0.3 * k;
+    if (L - tl > 7 * k) {
+      const cx = (L - tl) / 2;
       ctx.translate(cx, 0);
       if (Math.cos(an) < -1e-6) ctx.rotate(Math.PI); // texte jamais à l'envers
-      ctx.font = `bold ${2.5 * k}px Arial, Helvetica, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillStyle = "#fff"; ctx.fillText(acces, 0, 0.1 * k);
+      ctx.font = `bold ${2.2 * k}px Arial, Helvetica, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const w = ctx.measureText(acces).width + 1.4 * k, h = 2.9 * k, r = 0.8 * k;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + r, -h / 2); ctx.arcTo(w / 2, -h / 2, w / 2, h / 2, r); ctx.arcTo(w / 2, h / 2, -w / 2, h / 2, r);
+      ctx.arcTo(-w / 2, h / 2, -w / 2, -h / 2, r); ctx.arcTo(-w / 2, -h / 2, w / 2, -h / 2, r); ctx.closePath();
+      ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 0.35 * k; ctx.strokeStyle = coul; ctx.stroke();
+      ctx.fillStyle = coul; ctx.fillText(acces, 0, 0.1 * k);
     }
     ctx.restore();
   }

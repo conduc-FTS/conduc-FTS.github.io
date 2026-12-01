@@ -181,7 +181,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .pa-b3 { display: grid; grid-template-columns: .9fr 1fr 1.25fr; gap: 6px; padding: 0 12px 12px; }
 .pa-b3 .sv-btn { display: flex; align-items: center; gap: 4px; white-space: nowrap; padding-left: 4px; padding-right: 4px; justify-content: center; font-size: .8rem; }
 .pa-boite-z { min-width: 0; }
-.pa-boite { position: sticky; top: 12px; margin: 0; padding: 12px 14px; }
+.pa-boite { position: sticky; top: 12px; margin: 0; padding: 12px 14px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; } /* 01/12/2026 : ne déborde plus de l'écran */
 .pa-bh { font-weight: 800; font-size: .95rem; margin-bottom: 8px; } .pa-bh small { font-weight: 500; color: var(--text-sub); font-size: .74rem; }
 .pa-grp { margin-bottom: 9px; } .pa-grp h4 { margin: 0 0 5px; font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; color: var(--text-sub); }
 .pa-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
@@ -376,8 +376,13 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .pf-src .l .sv-btn { padding: 5px 10px; font-size: .78rem; }
 .pf-envoi { background: #1d1d1f !important; color: #fff; padding: 14px 16px; border: none; }
 .pf-envoi p { margin: 0 0 10px; font-size: .82rem; color: #C9CCD2; line-height: 1.45; }
-.pf-envoi #pfValider { width: 100%; justify-content: center; background: var(--fts-yellow, #FDCA01); border-color: var(--fts-yellow, #FDCA01); color: #000; font-weight: 800; padding: 11px; }
-.pf-envoi #pfValider.att { opacity: .55; }
+.pf-envoi .pf-valider { width: 100%; justify-content: center; background: var(--fts-yellow, #FDCA01); border-color: var(--fts-yellow, #FDCA01); color: #000; font-weight: 800; padding: 11px; }
+.pf-envoi .pf-valider.att { opacity: .55; }
+/* Envoi aussi depuis Plan d'accès et Page de garde (01/12/2026) */
+.pa-envoi { margin: 0 12px 12px; border-radius: 10px; }
+.pg-envoi { margin-top: 14px; display: flex; align-items: center; gap: 16px; }
+.pg-envoi p { flex: 1; margin: 0; }
+.pg-envoi .pf-valider { width: auto; min-width: 260px; }
 .pf-b3 { padding: 0; margin-top: 8px; }
 /* Fenêtre « Enregistrer » commune aux 3 onglets (17/11/2026) */
 .eg { position: absolute; z-index: 60; width: 330px; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 34px -12px rgba(0,0,0,.35); padding: 12px; color: var(--text); }
@@ -599,8 +604,8 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
           <ul class="pf-faire" id="pfFaire"></ul>
         </section>
         <section class="sv-card pf-envoi">
-          <p id="pfEnvoiTxt"></p>
-          <button type="button" class="sv-btn" id="pfValider">Valider et envoyer</button>
+          <p id="pfEnvoiTxt" class="pf-envoi-txt"></p>
+          <button type="button" class="sv-btn pf-valider" id="pfValider" data-valider>Valider et envoyer</button>
           <div class="pa-b3 pf-b3"><button type="button" class="sv-btn" id="pfApercu"><span>🔍</span>Aperçu</button><button type="button" class="sv-btn" id="btnImprimer"><span>🖨️</span>Imprimer</button><button type="button" class="sv-btn" id="pfEnregistrer"><span>💾</span>Enregistrer</button></div>
         </section>
         <section class="sv-card">
@@ -636,6 +641,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
         <div class="sv-ch"><h2>Aperçu du plan</h2></div>
         <div class="pa-mini-z"><div class="pa-mini"><img id="paMini" alt=""><div class="pa-mini-vide" id="paMiniVide">Le plan apparaîtra ici dès qu'il y aura un point GPS ou une vue.</div></div></div>
         <div class="pa-b3" data-doc="plan"><button type="button" class="sv-btn" id="paApercu">🔍 Aperçu</button><button type="button" class="sv-btn" id="paImprimer">🖨️ Imprimer</button><button type="button" class="sv-btn pri" id="paEnregistrer">💾 Enregistrer</button></div>
+        <div class="pf-envoi pa-envoi"><p class="pf-envoi-txt"></p><button type="button" class="sv-btn pf-valider" data-valider>Valider et envoyer</button></div>
       </section>
       <section class="sv-card pa-vues-c">
         <div class="sv-ch"><h2>Vues</h2><span class="s">cartes IGN automatiques · ou clique dans un cadre puis <b>Ctrl + V</b> pour coller une capture · le plan part avec la fiche à « Valider et envoyer »</span></div>
@@ -673,6 +679,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
         </div>
       </div>
     </section>
+    <section class="sv-card pf-envoi pg-envoi"><p class="pf-envoi-txt"></p><button type="button" class="sv-btn pf-valider" data-valider>Valider et envoyer</button></section>
   </div>
 
   <!-- PIEUX · note de calcul (maquette-ndc-pieux.html validée le 20/11/2026) -->
@@ -1124,13 +1131,14 @@ document.addEventListener("DOMContentLoaded", () => {
     pastille("etGarde", "à imprimer", "");
     // Envoi
     const lib = `Valider et envoyer — ind ${n}`;
-    $("pfValider").textContent = lib; $("pfValider").classList.toggle("att", l.length > 0);
+    document.querySelectorAll(".pf-valider").forEach((b) => { b.textContent = lib; b.classList.toggle("att", l.length > 0); });
     $("btnValider").textContent = lib;
     const leFr = (iso) => new Date(iso).toLocaleDateString("fr-FR");
-    $("pfEnvoiTxt").innerHTML = l.length ? `Encore <b>${l.length}</b> point${l.length > 1 ? "s" : ""} à compléter. Ensuite : PDF de la fiche + plan d'accès, mail Outlook vers M. Delarche et E. Doux.`
+    const txtEnvoi = l.length ? `Encore <b>${l.length}</b> point${l.length > 1 ? "s" : ""} à compléter. Ensuite : PDF de la fiche + plan d'accès, mail Outlook vers M. Delarche et E. Doux.`
       : !e ? "Tout est prêt : PDF de la fiche + plan d'accès, mail Outlook vers M. Delarche et E. Doux."
       : mod ? `Modifiée depuis l'indice ${esc(e.indice)} : le prochain envoi sera l'<b>indice ${esc(n)}</b> (annule et remplace).`
       : `Indice ${esc(e.indice)} envoyé le ${esc(leFr(e.le))}. Rien n'a changé depuis.`;
+    document.querySelectorAll(".pf-envoi-txt").forEach((x) => { x.innerHTML = txtEnvoi; });
     majSources();
     majBandeau();
   }
@@ -2179,7 +2187,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (div.dataset.outilD != null) return;
     const tr = div.closest("tr[data-sec]"); if (!tr) return;
     const sec = tr.dataset.sec, i = Number(tr.dataset.i), col = Number(div.dataset.col);
-    const l = prep.lignes[sec][i]; if (!l || !FORMATS_LIGNES[sec]) return; // profilés / bastaings : cases libres
+    const l = prep.lignes[sec][i]; if (!l) return;
+    if (sec === "profiles" && col === 2) {
+      // Profilés, colonne Longueur (01/12/2026) : « 12 » ou « 4,5 » → « 12 m » / « 4,5 m » ; tout autre texte reste tel quel
+      const t = String(l.c[2] || "").trim();
+      if (/^\d+(?:[.,]\d+)?$/.test(t)) { l.c[2] = `${t.replace(".", ",")} m`; div.textContent = l.c[2]; marquerSale(); majEtapesBientot(); }
+      return;
+    }
+    if (!FORMATS_LIGNES[sec]) return; // profilés / bastaings : cases libres
     const v = P.formaterSaisie(FORMATS_LIGNES[sec][col], l.c[col]);
     if (v !== l.c[col]) { l.c[col] = v; div.textContent = v; div.classList.remove("pf-flash"); void div.offsetWidth; div.classList.add("pf-flash"); marquerSale(); }
   });
@@ -3018,6 +3033,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return FTSPageGarde.pdf({
       code, nom, adresse: inf.adresse, commune: inf.commune, equipe: prep.equipe.chef,
       conducteur: inf.conducteur, telConducteur: cond && cond.telephone ? cond.telephone : "", logoSrc: "../assets/logo-fts.png",
+      activite: estBattu() ? "BATTAGE" : "MICROPIEUX",
     });
   }
   const nomDossier = () => `${P.nomFichier(code)}_Dossier-papier.pdf`;
@@ -3860,12 +3876,12 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!pret) return;
     const l = bloquants();
     if (l.length) {
-      await boite({ icone: "📝", titre: `Encore ${l.length} point${l.length > 1 ? "s" : ""} à compléter`, html: `Avant d'envoyer la fiche :<div class="dest">${l.map((x) => `<div>• <b>${esc(x.t)}</b>${x.s ? ` <span style="color:var(--text-sub)">— ${esc(x.s)}</span>` : ""}</div>`).join("")}</div>Clique sur un point de la liste « À compléter » pour aller directement à la case.`, boutons: [{ lib: "OK", val: true, cls: "pri" }] });
+      await boite({ icone: "📝", titre: `Encore ${l.length} point${l.length > 1 ? "s" : ""} à compléter`, html: `Avant d'envoyer la fiche :<div class="dest">${l.map((x) => `<div>• <b>${esc(x.t)}</b>${x.s ? ` <span style="color:var(--text-sub)">— ${esc(x.s)}</span>` : ""}</div>`).join("")}</div>Clique sur un point de la liste « À compléter » (onglet 1) pour aller directement à la case.`, boutons: [{ lib: "OK", val: true, cls: "pri" }] });
       return;
     }
     ouvrirTiroir("tiroirEnvoi");
   }
-  $("pfValider").addEventListener("click", valider);
+  document.querySelectorAll("[data-valider]").forEach((b) => b.addEventListener("click", valider));
   $("btnValider").addEventListener("click", valider);
   $("pfApercu").addEventListener("click", async () => {
     if (!pret) return;

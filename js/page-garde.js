@@ -50,7 +50,7 @@ const FTSPageGarde = (() => {
       } catch (e) {}
     }
     texte("DOSSIER CHANTIER", 61, 16, 134, 17, { taille: 9, gras: true, centre: true });
-    texte("MICROPIEUX", 61, 31, 134, 11, { taille: 5.5, gras: true, centre: true });
+    texte(o.activite || "MICROPIEUX", 61, 31, 134, 11, { taille: 5.5, gras: true, centre: true }); // « BATTAGE » pour la fiche battu (01/12/2026)
 
     // Infos du chantier
     let y = 53;

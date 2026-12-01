@@ -1068,6 +1068,69 @@ const FTSSheets = (() => {
     ].map((onglet) => supprimerLignesDate(spreadsheetId, onglet, dateAffichage, atelier)));
   }
 
+  /**
+   * Change la date d'un rapport (ex : rapport du 26/11 envoyé par erreur le
+   * 01/12) : la colonne Date de toutes les lignes de CE rapport (cet atelier)
+   * passe à la nouvelle date, dans tous les onglets du suivi. Rien d'autre ne
+   * bouge. Refusé si un rapport du même atelier existe déjà à la nouvelle date
+   * (deux rapports ne se fusionnent pas : il faut d'abord en supprimer un).
+   *
+   * @param {string} ancienne  JJ/MM/AAAA
+   * @param {string} nouvelle  JJ/MM/AAAA
+   * @param {string} atelier   atelier du rapport ("" = rapport sans atelier)
+   * @returns {Promise<number>} nombre de lignes modifiées
+   */
+  async function changerDateRapport(chantierFolderId, chantierName, ancienne, nouvelle, atelier, idClasseur) {
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(ancienne) || !/^\d{2}\/\d{2}\/\d{4}$/.test(nouvelle)) throw new Error("Date invalide.");
+    if (ancienne === nouvelle) throw new Error("La nouvelle date est identique à l'actuelle.");
+    // idClasseur : le classeur réellement affiché (évite de viser un doublon « Suivi … »)
+    const spreadsheetId = idClasseur || await getOuCreerClasseurSuivi(chantierFolderId, chantierName);
+
+    // Onglets présents (Px / Beton / Deblais n'existent qu'après un rapport pieux)
+    const res = await fetchAvecRetry(`${API_BASE}/${spreadsheetId}?fields=sheets.properties.title`, { headers: authHeader() });
+    if (!res.ok) throw new Error(`Erreur lecture du classeur de suivi : ${res.status}`);
+    const titres = new Set(((await res.json()).sheets || []).map((s) => s.properties.title));
+    const onglets = [...Object.keys(EN_TETES_ONGLETS), ...Object.keys(EN_TETES_PIEUX)]
+      .filter((o) => o !== ONGLET_STOCK && titres.has(o));
+
+    const ranges = onglets.map((o) => "ranges=" + encodeURIComponent(`${o}!A2:Z`)).join("&");
+    const lec = await fetchAvecRetry(`${API_BASE}/${spreadsheetId}/values:batchGet?${ranges}`, { headers: authHeader() });
+    if (!lec.ok) throw new Error(`Erreur lecture Sheets : ${lec.status}`);
+    const valeurs = ((await lec.json()).valueRanges || []).map((v) => v.values || []);
+
+    const cle = cleAtelier(atelier);
+    // Même règle que la suppression : une ligne sans atelier (avant la colonne) compte pour l'atelier du rapport
+    const memeRapport = (onglet, l, date) => {
+      if (l[0] !== date) return false;
+      const col = colonneAtelier(onglet);
+      return !(col >= 0 && l[col] && cleAtelier(l[col]) !== cle);
+    };
+
+    // Un rapport existe déjà à la nouvelle date pour cet atelier ?
+    onglets.forEach((o, i) => {
+      if (o !== ONGLET_PRODUCTION && o !== ONGLET_PX) return;
+      if (valeurs[i].some((l) => memeRapport(o, l, nouvelle))) {
+        throw new Error(`Un rapport${atelier ? " de " + atelier : ""} existe déjà le ${nouvelle} sur ce chantier. Supprime-le d'abord si c'est un doublon.`);
+      }
+    });
+
+    const data = [];
+    onglets.forEach((o, i) => {
+      valeurs[i].forEach((l, idx) => {
+        if (memeRapport(o, l, ancienne)) data.push({ range: `${o}!A${idx + 2}`, values: [[forcerTexteDate(nouvelle)]] });
+      });
+    });
+    if (!data.length) throw new Error(`Aucune ligne trouvée pour le rapport du ${ancienne}.`);
+
+    const ecr = await fetchAvecRetry(`${API_BASE}/${spreadsheetId}/values:batchUpdate`, {
+      method: "POST",
+      headers: { ...authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify({ valueInputOption: "USER_ENTERED", data }),
+    });
+    if (!ecr.ok) throw new Error(`Erreur écriture Sheets : ${ecr.status}`);
+    return data.length;
+  }
+
   // ─── Adresses Personnel (global, hors chantier) ────────────────
   // Un seul classeur pour toute l'entreprise, rangé dans REFERENTIEL
   // (encadrement uniquement — jamais partagé avec les chefs) : sert de base
@@ -1262,6 +1325,7 @@ const FTSSheets = (() => {
     cloturerChantier,
     reouvrirChantier,
     supprimerRapportDate,
+    changerDateRapport,
     cleAtelier,
     nomFichierRapport,
     ONGLET_MATERIEL,

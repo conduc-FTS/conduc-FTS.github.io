@@ -198,6 +198,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 <script src="../js/modules.js"></script>
 <script src="../js/serveur-fts.js"></script>
 <script src="../js/supervision-shell.js"></script>
+<script src="../js/rapport-date.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const params = new URLSearchParams(window.location.search);
@@ -681,7 +682,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <td class="c-eq"><div class="dt-team">${equipe}</div></td>
         <td class="r c-mpx"><b>${fmt(n)}</b></td><td class="r c-ml">${fmt(nb(lg), 1)} m</td><td class="r c-moy">${n ? fmt(nb(lg) / n, 1) + " m" : "—"}</td>
         <td class="r c-h">${h ? fmt(h) + " h" : "—"}</td><td class="c-ev">${evts}</td>
-        <td class="r c-act" style="white-space:nowrap"><button type="button" class="sv-ib" data-act="pdf" data-date="${esc(date)}" data-atelier="${esc(atelier || "")}" title="Ouvrir le PDF">📄</button><button type="button" class="sv-ib" data-act="modif" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Modifier">✏️</button><button type="button" class="sv-ib" data-act="suppr" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Supprimer">🗑️</button></td>
+        <td class="r c-act" style="white-space:nowrap"><button type="button" class="sv-ib" data-act="pdf" data-date="${esc(date)}" data-atelier="${esc(atelier || "")}" title="Ouvrir le PDF">📄</button><button type="button" class="sv-ib" data-act="modif" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Modifier">✏️</button><button type="button" class="sv-ib" data-act="date" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Changer la date">📅</button><button type="button" class="sv-ib" data-act="suppr" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Supprimer">🗑️</button></td>
       </tr>`;
     }).join("");
     const perdu = c.hPannes + c.hArrets;
@@ -757,7 +758,71 @@ document.addEventListener("DOMContentLoaded", () => {
     if (b.dataset.act === "pdf") ouvrirPdf(b);
     if (b.dataset.act === "modif") modifierRapport(b.dataset.date, b.dataset.chef, b.dataset.atelier);
     if (b.dataset.act === "suppr") supprimerRapport(b.dataset.date, b.dataset.chef, b.dataset.atelier);
+    if (b.dataset.act === "date") changerDateRapport(b.dataset.date, b.dataset.chef, b.dataset.atelier);
   });
+
+  // ─── Changer la date d'un rapport (envoyé à la mauvaise date) ──
+  function changerDateRapport(dateActuelle, nomChef, atelier) {
+    const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+    const dAct = parseFR(dateActuelle);
+    const isoLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const longue = (d) => `${JOURS[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+    const aujourdhui = isoLocal(new Date());
+    const prod = donnees && donnees.suivi ? (donnees.suivi.production || []) : [];
+    const dates = prod.map((r) => parseFR(r[0])).filter(Boolean);
+    const premier = dates.length ? new Date(Math.min(...dates)) : null;
+    const nAt = (String(atelier || "").match(/#\s*(\d+)$/) || [])[1];
+    const m = FTSShell.modale({
+      titre: "Changer la date du rapport",
+      corps: `<div class="sv-f full"><label>Rapport</label><div class="dt-preview">${esc(nomChef || "Chef non indiqué")}${nAt ? ` · atelier ${nAt}` : ""} — enregistré le <b>${longue(dAct)}</b></div></div>
+        <div class="sv-f"><label>Bonne date</label><input type="date" id="cdDate" max="${aujourdhui}"></div>
+        <div class="sv-f"><label>&nbsp;</label><div id="cdJour" class="dt-preview" style="font-weight:700">—</div></div>
+        <div class="sv-hint">Tout est gardé (équipe, heures, matériel, production, pannes et arrêts) : seule la date change, dans le suivi du chantier et dans le PDF. Le PDF garde une mention « Date corrigée le … par … ».</div>
+        <p class="sv-mstatus" id="cdStatus"></p>`,
+      pied: `<button type="button" class="sv-btn" data-x>Annuler</button><button type="button" class="sv-btn pri" id="cdOk" disabled>Changer la date</button>`,
+    });
+    const el = (id) => m.el.querySelector("#" + id);
+    const st = el("cdStatus");
+    const verifier = () => {
+      const v = el("cdDate").value;
+      st.textContent = ""; st.className = "sv-mstatus";
+      el("cdOk").disabled = true;
+      if (!v) { el("cdJour").textContent = "—"; return; }
+      const d = new Date(v + "T12:00:00");
+      el("cdJour").textContent = longue(d).replace(/^./, (c) => c.toUpperCase());
+      const fr = `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}`;
+      if (fr === dateActuelle) { st.textContent = "C'est déjà la date du rapport."; st.classList.add("err"); return; }
+      if (v > aujourdhui) { st.textContent = "La date ne peut pas être dans le futur."; st.classList.add("err"); return; }
+      const avert = [];
+      if (d.getDay() === 0 || d.getDay() === 6) avert.push(`⚠️ C'est un ${JOURS[d.getDay()]}.`);
+      if (premier && d < premier) avert.push(`Le démarrage du chantier passera au ${fr}.`);
+      if (avert.length) st.textContent = avert.join(" ");
+      el("cdOk").disabled = false;
+    };
+    el("cdDate").addEventListener("input", verifier);
+    m.el.querySelector("[data-x]").addEventListener("click", m.fermer);
+    el("cdOk").addEventListener("click", async (e) => {
+      const v = el("cdDate").value;
+      const nouvelle = `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}`;
+      e.target.disabled = true; el("cdDate").disabled = true;
+      st.className = "sv-mstatus";
+      try {
+        const r = await FTSRapportDate.changerDate({
+          chantierId, chantierName, code, ancienne: dateActuelle, nouvelle, atelier: atelier || "",
+          idClasseur: donnees && donnees.suivi ? donnees.suivi.spreadsheetId : null,
+          etape: (t) => { st.textContent = t; },
+        });
+        m.fermer();
+        const pdf = { corrige: "PDF corrigé et renommé", renomme: "PDF renommé (date imprimée non modifiée)", absent: "PDF introuvable" }[r.pdf];
+        FTSShell.toast(`✅ Rapport déplacé au ${nouvelle} · ${pdf}${r.copies.refusees ? " · ⚠️ ancienne copie de RAPPORTS PAR CHEF à supprimer à la main" : ""}`, 7000);
+        charger();
+      } catch (err) {
+        st.textContent = err.message; st.className = "sv-mstatus err";
+        e.target.disabled = false; el("cdDate").disabled = false;
+      }
+    });
+    el("cdDate").focus();
+  }
 
   // ─── Matériel : récap + calendrier ─────────────────────────────
   function groupesMateriel(c) {

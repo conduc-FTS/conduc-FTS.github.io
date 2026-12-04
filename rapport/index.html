@@ -756,6 +756,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 <div class="section rj-pers">
   <div class="section-title"><span class="num">3</span>Personnel<span class="compteur" id="cptPers"></span></div>
   <div class="rj-body">
+    <div class="rj-kit" id="persInfo" hidden></div>
     <div class="rj-head"><div>Nom &amp; prénom</div><div>Heures</div><div>GD</div><div>FTS</div><div>Intérim</div><div></div></div>
     <div id="persRows"></div>
     <div class="rj-add"><button type="button" id="btnPers" onclick="ajouterPersonne()">+ Ajouter une personne</button></div>
@@ -879,9 +880,15 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 <!-- ALERTE STATUT MATÉRIEL MANQUANT -->
 <div class="modal-overlay" id="modalStatutManquant">
   <div class="modal" style="border-top:5px solid #E8B923;max-width:400px">
-    <h3>⚠️ Statut manquant</h3>
-    <p style="margin-bottom:10px">Ces machines n'ont pas de statut renseigné (TRAVAIL / PANNE / ARRÊT / TRANSPORT) — le pointage matériel du jour sera incomplet pour elles si tu continues :</p>
-    <p id="statutManquantListe" style="background:#FEF8E4;border-radius:6px;padding:10px;font-size:13px;font-weight:600;color:#8A6D00;margin-bottom:16px"></p>
+    <h3 id="titreRapportIncomplet">⚠️ Statut manquant</h3>
+    <div id="statutManquantBloc">
+      <p style="margin-bottom:10px">Ces machines n'ont pas de statut renseigné (TRAVAIL / PANNE / ARRÊT / TRANSPORT) — le pointage matériel du jour sera incomplet pour elles si tu continues :</p>
+      <p id="statutManquantListe" style="background:#FEF8E4;border-radius:6px;padding:10px;font-size:13px;font-weight:600;color:#8A6D00;margin-bottom:16px"></p>
+    </div>
+    <div id="heuresManquantesBloc" hidden>
+      <p style="margin-bottom:10px">Ces personnes n'ont pas d'heures — le pointage personnel du jour sera incomplet pour elles si tu continues :</p>
+      <p id="heuresManquantesListe" style="background:#FEF8E4;border-radius:6px;padding:10px;font-size:13px;font-weight:600;color:#8A6D00;margin-bottom:16px"></p>
+    </div>
     <div class="modal-btns">
       <button class="btn-cancel" onclick="fermerAlerteStatutManquant()">Modifier</button>
       <button class="btn-confirm" onclick="confirmerMalgreStatutManquant()" style="background:#E8B923;color:#3A2E00">Confirmer quand même</button>
@@ -1186,6 +1193,7 @@ function appliquerKitChef() {
   document.querySelectorAll('#matRows .rj-line').forEach((l) => {
     if (l.dataset.auto === '1' && !l.dataset.statut) l.remove();
   });
+  appliquerPersonnelDepart();
   // Un rapport a déjà été fait sur ce chantier : on repart de son matériel
   // (locations comprises), le kit attitré ne sert que pour le 1er rapport.
   const prec = materielPrecedent();
@@ -1269,8 +1277,97 @@ async function chargerMaterielPrecedentEnLigne() {
       }
     });
     Object.values(parRapport).forEach((r) => memoriserMateriel(actif.id, r.at, { date: r.date, chef: r.chef, machines: r.machines }));
-    if (!kitFige && JSON.stringify(materielPrecedent()) !== avant) appliquerKitChef();
+    // Équipe des rapports précédents (onglet Personnel)
+    const avantPers = JSON.stringify(personnelPrecedent());
+    const lp = FTSSheets.lirePersonnelSansCreer ? await FTSSheets.lirePersonnelSansCreer(actif.id, actif.name) : null;
+    const parRapportPers = {};
+    (lp || []).forEach((l) => {
+      const m = String(l.date || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (!m || !l.nom) return;
+      const iso = `${m[3]}-${m[2]}-${m[1]}`;
+      const at = (String(l.atelier || '').match(/#(\d+)\s*$/) || [, '1'])[1];
+      const k = at + '|' + iso;
+      if (!parRapportPers[k]) parRapportPers[k] = { at, date: iso, personnes: [] };
+      const nom = String(l.nom).toUpperCase();
+      if (!parRapportPers[k].personnes.some((x) => x.nom === nom)) {
+        parRapportPers[k].personnes.push({ nom, type: /int/i.test(l.type) ? 'Intérim' : 'FTS', gd: /gd/i.test(l.gd) });
+      }
+    });
+    Object.values(parRapportPers).forEach((r) => memoriserPersonnel(actif.id, r.at, { date: r.date, personnes: r.personnes }));
+    const persChange = JSON.stringify(personnelPrecedent()) !== avantPers;
+    if (!kitFige && (JSON.stringify(materielPrecedent()) !== avant || persChange)) appliquerKitChef();
   } catch (e) { console.warn('Matériel des rapports précédents non lu (copie de la tablette utilisée) :', e); }
+}
+
+// ── Personnel de départ (04/12/2026) ─────────────────────────────
+// Le chef qui fait le rapport est toujours dans le personnel du jour. À partir
+// du 2e rapport du chantier (même atelier), l'équipe du dernier rapport est
+// reprise : nom, FTS / intérim, GD. Les heures ne sont PAS reprises (pointage
+// et paie) : le chef les saisit, et l'envoi signale celles qui manquent.
+const clePersPrec = (id) => 'fts_rj_pers_' + id;
+
+function personnelPrecedent() {
+  const actif = chantierActifTablette();
+  const date = document.getElementById('date').value;
+  if (!actif || !date) return null;
+  const stock = lireJSONLocal(clePersPrec(actif.id)) || {};
+  const liste = (stock[numAtelier()] || []).filter((r) => r.date < date && r.personnes && r.personnes.length);
+  return liste.length ? liste[liste.length - 1] : null;
+}
+
+function memoriserPersonnel(chantierId, atelier, rapport) {
+  if (!chantierId || !rapport.date || !rapport.personnes.length) return;
+  const stock = lireJSONLocal(clePersPrec(chantierId)) || {};
+  const liste = (stock[atelier] || []).filter((r) => r.date !== rapport.date);
+  liste.push(rapport);
+  liste.sort((a, b) => a.date.localeCompare(b.date));
+  stock[atelier] = liste.slice(-5);
+  ecrireJSONLocal(clePersPrec(chantierId), stock);
+}
+
+function memoriserPersonnelRapport() {
+  const actif = chantierActifTablette();
+  if (!actif) return;
+  memoriserPersonnel(actif.id, numAtelier(), {
+    date: document.getElementById('date').value,
+    personnes: getPersonnel().map((p) => ({ nom: p.nom, type: p.interim ? 'Intérim' : 'FTS', gd: p.gd })),
+  });
+}
+
+function appliquerPersonnelDepart() {
+  if (kitFige) return;
+  const cleNom = (n) => (window.FTSPersonnel ? FTSPersonnel.cle(n) : String(n || '').trim().toUpperCase());
+  // On retire les lignes ajoutées automatiquement et pas touchées, et les lignes vides
+  document.querySelectorAll('#persRows .rj-line').forEach((l) => {
+    const vide = !l.querySelector('.h-nom').value.trim() && !l.querySelector('.h-heures').value.trim();
+    if (l.dataset.auto === '1' || vide) l.remove();
+  });
+  const presents = new Set(getPersonnel().map((p) => cleNom(p.nom)));
+  const prec = personnelPrecedent();
+  const chef = document.getElementById('nomChef').value.trim().toUpperCase();
+  const aAjouter = [];
+  if (chef) {
+    const avant = prec && prec.personnes.find((p) => cleNom(p.nom) === cleNom(chef));
+    aAjouter.push({ nom: chef, type: 'FTS', gd: !!(avant && avant.gd) });
+  }
+  (prec ? prec.personnes : []).forEach((p) => aAjouter.push(p));
+  aAjouter.forEach((p) => {
+    const k = cleNom(p.nom);
+    if (!k || presents.has(k)) return;
+    presents.add(k);
+    ajouterPersonne({ nom: p.nom, type: p.type, gd: p.gd, auto: true });
+  });
+  if (!document.querySelector('#persRows .rj-line')) ajouterPersonne();
+  const info = document.getElementById('persInfo');
+  if (prec) {
+    const d = new Date(prec.date + 'T12:00:00');
+    const jour = d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+    info.hidden = false;
+    info.innerHTML = `👥 <b>Équipe du dernier rapport (${echapperHtml(jour)})</b> reprise automatiquement : mets les heures de chacun et retire qui n'est pas là aujourd'hui.`;
+  } else {
+    info.hidden = true;
+  }
+  majCompteurs();
 }
 
 function appliquerMaterielPrecedent(prec) {
@@ -1453,6 +1550,10 @@ function ajouterPersonne(v = {}) {
     <label class="pers-check"><input type="checkbox" class="h-int" ${v.type === 'Intérim' ? 'checked' : ''}><span class="pers-check-box">✓</span></label>
     <button type="button" class="rj-del" onclick="supprimerLigne('${id}')" aria-label="Supprimer">✕</button>`;
   document.getElementById('persRows').appendChild(div);
+  div.dataset.auto = v.auto ? '1' : '';
+  // Ligne ajoutée automatiquement (chef, équipe du dernier rapport) : dès que
+  // le chef y touche, elle est à lui et n'est plus jamais remplacée
+  ['input', 'change'].forEach((ev) => div.addEventListener(ev, () => { div.dataset.auto = ''; }));
   forcerMajuscules(div.querySelector('.h-nom'));
   // Nom choisi dans la base Personnel FTS : écrit comme dans la base, FTS coché
   div.querySelector('.h-nom').addEventListener('change', (e) => {
@@ -2169,7 +2270,7 @@ function instantane() {
     mat: [...document.querySelectorAll('#matRows .rj-line')].map((l) => ({
       numero: l.dataset.numero, nom: l.dataset.nom, type: l.dataset.type, auto: l.dataset.auto === '1', statut: l.dataset.statut })),
     pers: [...document.querySelectorAll('#persRows .rj-line')].map((l) => ({
-      nom: l.querySelector('.h-nom').value, heures: l.querySelector('.h-heures').value, gd: l.querySelector('.h-gd').checked,
+      nom: l.querySelector('.h-nom').value, heures: l.querySelector('.h-heures').value, gd: l.querySelector('.h-gd').checked, auto: l.dataset.auto === '1',
       type: l.querySelector('.h-fts').checked ? 'FTS' : l.querySelector('.h-int').checked ? 'Intérim' : '' })),
     trajets: [...document.querySelectorAll('#trajets .rj-trj')].map((b) => {
       const s = (sens) => { const x = lireSens(b, sens); return { lieu: x.lieu, depart: x.depart, arrivee: x.arrivee }; };
@@ -2183,7 +2284,7 @@ function instantane() {
 /** Le chef a-t-il saisi quelque chose (au-delà des lignes vides et du kit) ? */
 function significatif(s) {
   return s.pieux.some((p) => p.numero || p.lg) || s.px.length || s.bl.length || s.dz.some((z) => z.camion || z.tours)
-    || s.pers.some((p) => p.nom || p.heures) || s.mat.some((m) => m.statut || !m.auto)
+    || s.pers.some((p) => (p.nom && !p.auto) || p.heures) || s.mat.some((m) => m.statut || !m.auto)
     || s.trajets.some((t) => t.aller.depart || t.aller.arrivee || t.retour.depart || t.retour.arrivee)
     || s.pannes.length || s.arrets.length || !!s.obs.trim() || !!s.sig;
 }
@@ -2487,8 +2588,10 @@ async function validerRapport() {
   // Vérification : une machine renseignée doit avoir un statut (sinon le
   // pointage matériel du jour reste incomplet sans que personne s'en aperçoive)
   const machinesSansStatut = getMateriel().filter((m) => !m.statut).map((m) => m.nom);
-  if (machinesSansStatut.length > 0) {
-    afficherAlerteStatutManquant(machinesSansStatut);
+  // Même chose pour une personne sans heures (l'équipe reprise n'a pas d'heures)
+  const personnesSansHeures = getPersonnel().filter((p) => !p.heures).map((p) => p.nom);
+  if (machinesSansStatut.length > 0 || personnesSansHeures.length > 0) {
+    afficherAlerteStatutManquant(machinesSansStatut, personnesSansHeures);
     return;
   }
   await suiteValidation();
@@ -2574,8 +2677,13 @@ function confirmerMalgreDoublons() {
   verifierRapportExistant();
 }
 
-function afficherAlerteStatutManquant(machines) {
+function afficherAlerteStatutManquant(machines, personnes = []) {
+  document.getElementById('statutManquantBloc').hidden = !machines.length;
+  document.getElementById('heuresManquantesBloc').hidden = !personnes.length;
   document.getElementById('statutManquantListe').innerHTML = machines.map(m => `• ${echapperHtml(m)}`).join('<br>');
+  document.getElementById('heuresManquantesListe').innerHTML = personnes.map(p => `• ${echapperHtml(p)}`).join('<br>');
+  document.getElementById('titreRapportIncomplet').textContent = machines.length && personnes.length ? '⚠️ Rapport incomplet'
+    : machines.length ? '⚠️ Statut manquant' : '⚠️ Heures manquantes';
   document.getElementById('modalStatutManquant').classList.add('open');
 }
 function fermerAlerteStatutManquant() {
@@ -2609,6 +2717,7 @@ async function confirmerEnvoi() {
     const item = await FTSBoiteEnvoi.ajouter(preparerEnvoi(pdfBlob));
     // Matériel gardé sur la tablette pour le prochain rapport du chantier
     memoriserMaterielRapport();
+    memoriserPersonnelRapport();
     // Le rapport est dans la boîte d'envoi : le brouillon n'a plus lieu d'être
     clearTimeout(minuterieBrouillon); minuterieBrouillon = null;
     supprimerBrouillon(cleBrouillon());

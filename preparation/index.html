@@ -98,6 +98,39 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .fp-bas-battu { margin-top: 4mm; }
 .px-act button[data-act="Battage"] { border-left-color: #C77700; }
 .fp-signe td.vide { height: 14mm; }
+/* Fiche pieux (04/12/2026) : présentation de l'Excel « LISTE BESOINS CHANTIER-PTC » */
+.px-act button[data-act="Pieux"].on { background: #C0392B; border-color: #C0392B; color: #fff; }
+.fpx-tt td { height: 26px; }
+.fpx-tt .fpx-logo img { height: 9mm; width: auto; display: block; margin: 0 auto; }
+.fpx-tt .fpx-titre { background: #d9d9d9; font-size: 14px; font-weight: bold; letter-spacing: .4px; }
+.fpx-tt .fpx-ind { font-size: 10px; }
+.fpx-hd { margin-top: -1px; }
+.fpx-hd td { text-align: left; height: 19px; font-weight: normal; }
+.fpx-hd .fpx-l { font-weight: bold; font-size: 9.5px; }
+.fpx-hd td > span[data-ed] { display: inline-block; min-width: 30mm; padding: 0 3px; cursor: pointer; }
+.fpx-cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 3mm; margin-top: 3mm; align-items: start; }
+.fpx-cols > div:last-child { display: flex; flex-direction: column; }
+.fpx-ban { background: #FFFF00; border: 1px solid #000; text-align: center; font-weight: bold; font-size: 11px; height: 17px; line-height: 17px; margin-top: 2mm; }
+.fpx-cols > div:first-child .fpx-ban { margin-top: 0; }
+.fpx-ban + table { margin-top: -1px; }
+.fpx-tb td { height: 15px; font-size: 9.5px; }
+.fpx-tb tr.h td { font-size: 9px; }
+.fpx-tb .fpx-grp td { background: #efefef; font-weight: bold; text-align: left; font-size: 9.5px; }
+.fpx-tb .fpx-d { font-weight: bold; text-align: left; padding-left: 6px; }
+.fpx-tb .fpx-des { text-align: left; }
+.fpx-tb .fpx-lg { color: #333; }
+.fpx-tb .fpx-sans { background: #e6e6e6; }
+.fpx-tb .fpx-ch { font-size: 8.5px; }
+.fpx-tb tr.fpx-off td { color: #a8a8a8; }
+.fpx-tb tr.fpx-off td.fpx-d { color: #a8a8a8; }
+.fpx-tb .fpx-tot { text-align: left; font-size: 8.5px; height: auto; }
+.fpx-tb .fpx-pt { font-weight: normal; font-size: 8px; margin-top: 2px; }
+.fpx-tel { font-weight: normal; font-size: 9px; }
+.pf-edit .fpx-tb tr.fpx-off td { background: #FAFAFA; }
+.pf-edit .fpx-ndc { box-shadow: inset 3px 0 0 #8E6CD8; }
+.pf-edit .fpx-tb td.pf-xc { padding: 0; }
+.pf-edit .fpx-tb .pf-libre { min-height: 15px; line-height: 15px; padding: 0 4px; }
+.pf-edit .fpx-tb tr.pf-plus td { border: 0; text-align: left; height: auto; padding: 2px 0; }
 .fp-page.serre1 .dash td { height: 16px; font-size: 10px; }
 .fp-page.serre2 .dash td { height: 14px; font-size: 9px; padding-top: 0; padding-bottom: 0; }
 .fp-page tr { break-inside: avoid; }
@@ -682,9 +715,11 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
     <section class="sv-card pf-envoi pg-envoi"><p class="pf-envoi-txt"></p><button type="button" class="sv-btn pf-valider" data-valider>Valider et envoyer</button></section>
   </div>
 
-  <!-- PIEUX · note de calcul (maquette-ndc-pieux.html validée le 20/11/2026) -->
-  <div id="pxPage" hidden>
-    <p class="sv-status" id="pxStatus">Chargement de la note de calcul pieux…</p>
+  <!-- PIEUX · note de calcul (maquette-ndc-pieux.html validée le 20/11/2026) : fenêtre ouverte depuis la fiche pieux (04/12/2026) -->
+  <div class="nf-voile" id="fenNdcPx" aria-hidden="true"><div class="nf" role="dialog" aria-modal="true" aria-label="Note de calcul pieux">
+    <div class="nf-h"><h2>📐 Note de calcul pieux</h2><span class="sv-sp"></span><button type="button" class="nf-x" data-fermer-ndcpx title="Fermer">✕</button></div>
+    <div class="nf-c">
+    <p class="sv-status" id="pxStatus" hidden>Chargement de la note de calcul pieux…</p>
     <section class="nf-carte" id="pxCarte" hidden>
       <h3><span class="nf-n">1</span>La note de calcul pieux <small>onglet « TABLEAU RECAP. PIEUX » de l'Excel de la NDC · c'est cette liste qui alimente le N° Px du rapport journalier</small></h3>
       <div class="nf-cc">
@@ -726,6 +761,8 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
       </div>
     </section>
   </div>
+    <div class="nf-f"><span class="nf-ok-txt">La NDC s'enregistre avec son bouton · la fiche se met à jour toute seule</span><span class="sv-sp"></span><button type="button" class="sv-btn pri" data-fermer-ndcpx>Revenir à la fiche</button></div>
+  </div></div>
 </div>
 
 <!-- Fenêtre « Note de calcul et ciment » : tout ce qui touche à la NDC se fait ici (17/11/2026) -->
@@ -1102,6 +1139,7 @@ document.addEventListener("DOMContentLoaded", () => {
   /** Ce qui manque avant de pouvoir envoyer : { id, t (titre), s (aide), ed (case de la fiche) } */
   function aCompleter() {
     if (estBattu()) return aCompleterBattu();
+    if (estPieux()) return aCompleterPieux();
     const l = [];
     const re = prep.remarques, ma = prep.materiel, inf = prep.infos;
     if (!aFournitures()) l.push({ id: "fourn", t: "Fournitures", s: "coller la NDC ou remplir à la main" });
@@ -1156,6 +1194,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const li = ev.target.closest("[data-faire]"); if (!li) return;
     const x = aCompleter().find((y) => y.id === li.dataset.faire); if (!x) return;
     if (x.id === "plan") { ouvrirOnglet("Plan"); return; }
+    if (x.cible) { const c = $("fichePage").querySelector(x.cible); if (c) { c.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => c.focus(), 300); } return; }
     if (x.id === "fourn") { const b = $("pfBandeau"); b.scrollIntoView({ block: "center", behavior: "smooth" }); b.classList.remove("pf-flash"); void b.offsetWidth; b.classList.add("pf-flash"); return; }
     const td = $("fichePage").querySelector(`[data-ed="${x.ed}"]`);
     if (td) { td.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => ouvrirEditeur(td), 300); }
@@ -1164,6 +1203,7 @@ document.addEventListener("DOMContentLoaded", () => {
   /** Panneau « Ce qui alimente la fiche » */
   function majSources() {
     if (estBattu()) return majSourcesBattu();
+    if (estPieux()) return majSourcesPieux();
     const n = prep.ndc.pieux.length, diams = P.diametresPresents(prep.ndc.pieux);
     const chef = prep.equipe.chef, kit = chef ? FTSParc.kitDuChef(chef).map((m) => m.nom) : [];
     const pl = prep.plan, nbV = pl ? pl.vues.filter(FTSPlanAcces.aImage).length : 0;
@@ -1180,13 +1220,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const a = b.dataset.src;
     if (a === "chef") { const td = $("fichePage").querySelector('[data-ed="chef"]'); if (td) { td.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => ouvrirEditeur(td), 300); } }
     if (a === "ndc") ouvrirNdc();
-    if (a === "coller") ouvrirCollage();
+    if (a === "coller") { if (estPieux()) ouvrirNdcPx(); else ouvrirCollage(); }
     if (a === "plan") ouvrirOnglet("Plan");
   });
 
   /** Bandeau au-dessus de la fiche : « Note de calcul et ciment », un seul bouton */
   function majBandeau() {
     if (estBattu()) { $("pfBandeau").style.display = "none"; return; }
+    if (estPieux()) return majBandeauPieux();
     const b = $("pfBandeau"), n = prep.ndc.pieux.length, manuel = lignesRemplies().length;
     const ci = calcul().ciment, pal = palettesFiche(ci);
     const chips = [];
@@ -1263,6 +1304,15 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!(enreg && enreg.battu)) preremplirBattu(racine.battu, racine);
         else if (meta.conducteur && racine.battu.infos.conducteur !== meta.conducteur) racine.battu.infos.conducteur = meta.conducteur;
         racine.battu.plan = racine.plan;
+        // Fiche pieux (04/12/2026) : même fichier, même plan d'accès ; la NDC pieux remplit « Information pieux »
+        racine.pieux = P.normaliserPieux(enreg && enreg.pieux, meta);
+        if (!(enreg && enreg.pieux)) preremplirPieux(racine.pieux, racine);
+        else if (meta.conducteur && racine.pieux.infos.conducteur !== meta.conducteur) racine.pieux.infos.conducteur = meta.conducteur;
+        racine.pieux.plan = racine.plan;
+        if (aPieux()) {
+          try { px.ndc = await NX.lire(chantierId); px.charge = true; } catch (e) { console.warn("NDC pieux illisible :", e); px.ndc = null; }
+          racine.pieux.nbNdc = ndcPx().length;
+        }
         pret = true;
         sale = false;
         $("btnEnregistrer").disabled = false;
@@ -1279,8 +1329,9 @@ document.addEventListener("DOMContentLoaded", () => {
         chargerImagesPlan();
         if ($("tabPlan").classList.contains("on")) afficherPlan();
         if ($("tabGarde").classList.contains("on")) majPageGarde();
-        // Chantier de battage seul (ou lien #battu) : la fiche battu s'ouvre directement
-        if (!px.actif && (battageSeul() || location.hash === "#battu")) basculer("battu"); else majModeUi();
+        // Chantier d'une seule activité (ou lien #battu / #pieux) : sa fiche s'ouvre directement
+        if (aPieux() && (pieuxSeul() || location.hash === "#pieux")) basculer("pieux");
+        else if (battageSeul() || location.hash === "#battu") basculer("battu"); else majModeUi();
         afficherFiche();
         majEtapes();
         if (!prep.plan.gps) pointDepuisAdresse().then(() => { majEtapes(); }).catch(() => {});
@@ -1301,11 +1352,12 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       // État « modifiée après envoi » des deux fiches (micropieux et battu)
       const affichee = prep;
-      [racine, racine.battu].forEach((f) => { prep = f; if (prep.envoi) prep.envoi.modifieApres = estModifiee(); });
+      [racine, racine.battu, racine.pieux].forEach((f) => { prep = f; if (prep.envoi) prep.envoi.modifieApres = estModifiee(); });
+      if (aPieux()) racine.pieux.nbNdc = ndcPx().length;
       prep = affichee;
       await sauverImagesPlan();
-      const { data: r, meta: m } = await P.enregistrer(chantierId, racine, { battuSeul: battageSeul() });
-      racine.majLe = r.majLe; racine.battu.majLe = r.majLe;
+      const { data: r, meta: m } = await P.enregistrer(chantierId, racine, { battuSeul: battageSeul(), pieuxSeul: pieuxSeul() });
+      racine.majLe = r.majLe; racine.battu.majLe = r.majLe; racine.pieux.majLe = r.majLe;
       if (m) { meta = m; majCacheSupervision(m); }
       else FTSShell.toast("⚠️ Fiche enregistrée, mais la liste de la Supervision n'a pas pu être mise à jour");
       sale = false;
@@ -1684,7 +1736,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function dateFr(iso) { const [a, m, j] = String(iso || "").split("-"); return a && m && j ? `${j}/${m}/${a}` : ""; }
   // Lignes tapées directement sur la fiche (3 cases) — mise en forme de chaque colonne
   const SECTIONS_LIGNES = ["platines", "centreurs", "tubes", "tubage", "pastilles", "barres"];
-  function sectionsLignes() { return prep && prep.type === "battu" ? P.SECTIONS_BATTU : SECTIONS_LIGNES; }
+  function sectionsLignes() { return prep && prep.type === "battu" ? P.SECTIONS_BATTU : prep && prep.type === "pieux" ? [] : SECTIONS_LIGNES; }
   /** Cases d'une ligne vide (profilés : 4, bastaings : 2, micropieux : 3) */
   const ligneVide = (sec) => ({ c: Array((P.COLONNES_BATTU && P.COLONNES_BATTU[sec]) || 3).fill("") });
   const NOMS_SECTIONS = { platines: "Platines", centreurs: "Pointes", tubes: "Tubes", tubage: "Tubage", pastilles: "Tubes pastillés", barres: "Barres" };
@@ -1762,6 +1814,7 @@ document.addEventListener("DOMContentLoaded", () => {
     groupe: () => (estMa12(prep.materiel.injection) ? prep.materiel.groupe : "x") };
   function dessinerFiche(niveau, cible, interactif) {
     if (prep.type === "battu") return dessinerFicheBattu(niveau, cible, interactif);
+    if (prep.type === "pieux") return dessinerFichePieux(niveau, cible, interactif);
     const I = !!interactif;
     const c = calcul();
     const q = (cle, n) => Math.max(0, n + marge(cle));
@@ -2117,24 +2170,270 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // ─── Activité affichée : fiche micropieux ou fiche battu (même écran, même plan d'accès) ───
+  // ═══ FICHE DE PRÉPARATION PIEUX (04/12/2026, maquette-prepa-pieux.html) ═══
+  // Modèle : Excel « LISTE BESOINS CHANTIER-PTC ». Information pieux depuis la NDC pieux (px.ndc).
+  // Dépôt = chargé au dépôt ; Chantier = récupéré sur un autre chantier (lequel : prov).
+  const estPieux = () => !!prep && prep.type === "pieux";
+  const ndcPx = () => (px.ndc && px.ndc.pieux) || [];
+  const OBLIG_PIEUX = { chef: () => prep.equipe.chef, adresse: () => `${prep.infos.adresse}${prep.infos.commune}`,
+    foreusePx: () => prep.materiel.foreuse, dateCh: () => prep.infos.dateChargement };
+  /** Lit / écrit une case de la fiche pieux d'après son chemin (« outils.vis.520.dep », « interne.2.des ») */
+  function lirePx(path) { return path.split(".").reduce((o, x) => (o == null ? "" : o[x]), prep); }
+  function ecrirePx(path, v) {
+    const parts = path.split("."); let o = prep;
+    parts.slice(0, -1).forEach((x) => { if (o[x] == null || typeof o[x] !== "object") o[x] = {}; o = o[x]; });
+    o[parts[parts.length - 1]] = v;
+  }
+  /** Quantité « Dépôt » des vis : saisie à la main, sinon le calcul depuis la Lg max du Ø */
+  function visAuto(d) { const x = P.diametresNdcPieux(ndcPx()).find((y) => y.d === d); return x ? P.visPour(x.lgMax) : ""; }
+  function depVis(d) { const c = (prep.outils.vis || {})[d]; const v = c && String(c.dep || "").trim(); return v ? { v, auto: false } : { v: visAuto(d) === "" ? "" : String(visAuto(d)), auto: true }; }
+  const texteChant = (c) => (c && String(c.chant || "").trim() ? `${c.chant}${String(c.prov || "").trim() ? ` · de ${c.prov}` : ""}` : "");
+  /** Ø du chantier (NDC) sans aucun outil (plat, type 3 ou conique), au dépôt ou repris d'un chantier */
+  function diamsSansOutil() {
+    const a = (v) => String(v || "").trim() && String(v).trim() !== "0";
+    return P.diametresNdcPieux(ndcPx()).map((x) => x.d).filter((d) => !P.FAMILLES_PIEUX.filter((f) => f.outil).some((f) => { const c = (prep.outils[f.k] || {})[d]; return c && (a(c.dep) || a(c.chant)); }));
+  }
+  const kOut = (f, d) => `${f.lib.charAt(0) + f.lib.slice(1).toLowerCase()} Ø ${d}`;
+  function dessinerFichePieux(niveau, cible, interactif) {
+    const I = !!interactif;
+    const chef = FTSPersonnel.parNom(prep.equipe.chef);
+    const tel = chef && chef.telephone ? chef.telephone : "";
+    const ma = prep.materiel, inf = prep.infos;
+    const S = surlignage();
+    const J = (...cles) => (cles.some((k) => S.cles.has(k)) ? " maj" : "");
+    const A = (cls, cles, ed, val) => {
+      const k = [cls, J(...(cles || [])).trim()];
+      let data = "";
+      if (I && ed) {
+        data = ` data-ed="${escA(ed)}"`;
+        const ob = OBLIG_PIEUX[ed];
+        if (ob && vide(ob())) k.push("p-afaire");
+        else if (prep.mains[ed]) k.push("p-main");
+        else if (!vide(val)) k.push("p-auto");
+      }
+      const x = k.filter(Boolean).join(" ");
+      return `${x ? ` class="${x}"` : ""}${data}`;
+    };
+    const afaire = (ed, txt) => (I && OBLIG_PIEUX[ed] && vide(OBLIG_PIEUX[ed]()) ? "à compléter" : txt);
+    const cg = (...w) => `<colgroup>${w.map((x) => `<col style="width:${x}%">`).join("")}</colgroup>`;
+    // Case tapée directement (quantités, désignations)
+    const libre = (path, val, cls = "", cles = [], attrs = "") => (I
+      ? `<td class="pf-xc ${cls}${J(...cles)}"${attrs}><div class="pf-libre" contenteditable="true" spellcheck="false" data-px="${escA(path)}">${esc(val)}</div></td>`
+      : `<td class="${cls}${J(...cles)}"${attrs}>${esc(val)}</td>`);
+    // Colonne « Chantier » : quantité + chantier de provenance (fenêtre au clic)
+    const chant = (path, c, cles = []) => (I
+      ? `<td${A("fpx-ch", cles, `chant:${path}`, texteChant(c))}>${esc(texteChant(c))}</td>`
+      : `<td class="fpx-ch${J(...cles)}">${esc(texteChant(c))}</td>`);
+    const ndcD = P.diametresNdcPieux(ndcPx()), parD = new Map(ndcD.map((x) => [x.d, x]));
+    const diams = P.diametresFichePieux(ndcPx());
+    // ── Équipement (colonne gauche) : une rubrique par famille, une ligne par Ø
+    const equip = P.FAMILLES_PIEUX.map((f) => {
+      const rows = diams.map((d) => {
+        const off = ndcD.length && !parD.has(d);
+        const c = (prep.outils[f.k] || {})[d] || {};
+        const cle = kOut(f, d);
+        const long = f.long ? `<td class="fpx-lg">${f.long}</td>` : `<td class="fpx-sans"></td>`;
+        let dep;
+        if (f.k === "vis") {
+          const v = depVis(d);
+          dep = libre(`outils.vis.${d}.dep`, v.v, I ? (v.auto && v.v !== "" ? "p-ndc" : v.v !== "" ? "p-main" : "") : "", [cle]);
+        } else dep = libre(`outils.${f.k}.${d}.dep`, c.dep || "", "", [cle]);
+        return `<tr class="${off ? "fpx-off" : ""}"><td class="fpx-d">Ø ${d}</td>${long}${dep}${chant(`outils.${f.k}.${d}`, c, [cle])}</tr>`;
+      }).join("");
+      return `<tr class="fpx-grp"><td colspan="4">${f.lib}</td></tr>${rows}`;
+    }).join("");
+    const rallonges = prep.rallonges.map((r, i) => {
+      const cle = `Rallonge${i ? ` (${i + 1})` : ""}`;
+      return `<tr${I ? ` data-pxl="rallonges" data-i="${i}"` : ""}><td class="fpx-d"${i === 0 ? ' style="border-top:1.5px solid #000"' : ""}>${i === 0 ? "RALLONGE" : ""}</td>${libre(`rallonges.${i}.long`, r.long, "", [cle])}${libre(`rallonges.${i}.dep`, r.dep, "", [cle])}${chant(`rallonges.${i}`, r, [cle]).replace("</td>", I && prep.rallonges.length > 1 ? `<button type="button" class="pf-x" data-suppr-px="rallonges:${i}" title="Retirer">✕</button></td>` : "</td>")}</tr>`;
+    }).join("");
+    // ── Information pieux (NDC)
+    const s = FTSNdcPieux.resumer(ndcPx());
+    const info = diams.map((d) => {
+      const x = parD.get(d);
+      return `<tr class="${ndcD.length && !x ? "fpx-off" : ""}"><td>Ø ${d}</td><td${x ? ' class="fpx-ndc"' : ""}>${x ? x.nb : ""}</td><td${x ? ' class="fpx-ndc"' : ""}>${x ? fr(x.lgMax, 2) : ""}</td></tr>`;
+    }).join("");
+    const totalNdc = ndcD.length ? `<tr><td colspan="3" class="fpx-tot">Total : <b>${s.nb} pieux</b> · ${FTSNdcPieux.fr(s.longueur, 1)} ml forés · béton théorique <b>${FTSNdcPieux.fr(s.volume, 1)} m³</b>${s.cr ? ` · ${s.cr} en CR` : ""}${px.ndc && px.ndc.indice ? ` · NDC ind ${esc(px.ndc.indice)}` : ""}</td></tr>`
+      : `<tr><td colspan="3" class="fpx-tot${I ? " p-afaire" : ""}"${I ? ' data-ed="ndc"' : ""}>${I ? "Note de calcul pieux à coller" : ""}</td></tr>`;
+    // ── Matériel interne / externe / consommables
+    const lignesQ = (sec, cleBase) => prep[sec].map((l, i) => {
+      const cle = `${cleBase} : ${l.des || i + 1}`;
+      return `<tr${I ? ` data-pxl="${sec}" data-i="${i}"` : ""}>${libre(`${sec}.${i}.des`, l.des, "fpx-des", [cle])}${libre(`${sec}.${i}.dep`, l.dep, "", [cle])}${chant(`${sec}.${i}`, l, [cle]).replace("</td>", I ? `<button type="button" class="pf-x" data-suppr-px="${sec}:${i}" title="Retirer">✕</button></td>` : "</td>")}</tr>`;
+    });
+    const plus = (sec, lib) => (I ? `<tr class="pf-plus"><td colspan="3"><button type="button" data-plus-px="${sec}">+ ${lib}</button></td></tr>` : "");
+    const videsConso = [3, 2, 1, 1, 0][niveau] || 0;
+    const conso = lignesQ("conso", "Consommable");
+    if (!I) for (let k = 0; k < videsConso; k++) conso.push(`<tr><td></td><td></td><td></td></tr>`); // à compléter au stylo
+    const externe = prep.externe.map((l, i) => {
+      const cle = `Matériel externe : ${l.des || i + 1}`;
+      return `<tr${I ? ` data-pxl="externe" data-i="${i}"` : ""}>${libre(`externe.${i}.des`, l.des, "fpx-des", [cle])}<td${A("", [cle], `ext:${i}`, l.val)}>${esc(l.val)}${I && prep.externe.length > 1 ? `<button type="button" class="pf-x" data-suppr-px="externe:${i}" title="Retirer">✕</button>` : ""}</td></tr>`;
+    }).join("");
+    const dateTxt = inf.dateConnue && inf.date ? `<b>${dateFr(inf.date)}</b>` : "<b>À DÉFINIR</b>";
+    const dureeTxt = inf.duree === "" || inf.duree == null ? "" : `${typeof inf.duree === "number" ? fr(inf.duree) : esc(inf.duree)} ${esc(inf.dureeUnite)}`;
+    cible.innerHTML = `
+<div class="fpx">
+<table class="fpx-tt">${cg(22, 56, 22)}<tr><td class="fpx-logo"><img src="../assets/logo-fts.png" alt="FTS"></td><td class="fpx-titre">FICHE DE PRÉPARATION — PIEUX</td><td class="fpx-ind${S.cles.size ? " maj" : ""}">Indice : <b>${esc(S.indice == null ? "" : S.indice)}</b></td></tr></table>
+<table class="fpx-hd">${cg(50, 50)}
+  <tr><td class="lbl" colspan="2">CHANTIER : <b>${esc(code)} - ${esc(nom)}</b></td></tr>
+  <tr><td class="lbl"><span class="fpx-l">Date de démarrage :</span> <span${A("", ["Date d'intervention"], "date", inf.dateConnue && inf.date ? inf.date : "")}>${dateTxt}</span></td><td class="lbl"><span class="fpx-l">Date chargement :</span> <span${A("", ["Date chargement"], "dateCh", inf.dateChargement)}>${afaire("dateCh", inf.dateChargement ? `<b>${dateFr(inf.dateChargement)}</b>` : "")}</span></td></tr>
+  <tr><td class="lbl"><span class="fpx-l">Durée prévisionnelle :</span> <span${A("", ["Durée"], "duree", inf.duree)}>${dureeTxt}</span></td><td class="lbl" rowspan="2"><span class="fpx-l">Adresse chantier :</span> <span${A("", ["Adresse", "Commune"], "adresse", inf.adresse + inf.commune)}>${afaire("adresse", [inf.adresse, inf.commune].filter((x) => String(x || "").trim()).map(esc).join(", "))}</span></td></tr>
+  <tr><td class="lbl"><span class="fpx-l">Conducteur de travaux :</span> <span${A("", ["Conducteur de travaux"], "conducteur", inf.conducteur)}>${esc(inf.conducteur)}</span></td></tr>
+</table>
+<div class="fpx-cols">
+  <div>
+    <div class="fpx-ban">EQUIPEMENT</div>
+    <table class="fpx-tb">${cg(22, 20, 22, 36)}
+      <tr class="h"><td class="g" rowspan="2">DÉSIGNATION</td><td class="g" rowspan="2">Longueur</td><td class="g" colspan="2">CHARGEMENT</td></tr>
+      <tr class="h"><td class="g">Qté Dépôt</td><td class="g">Qté Chantier</td></tr>
+      ${equip}
+      ${rallonges}
+      ${I ? `<tr class="pf-plus"><td colspan="4"><button type="button" data-plus-px="rallonges">+ ajouter une rallonge</button></td></tr>` : ""}
+    </table>
+  </div>
+  <div>
+    <table class="fpx-tb">${cg(32, 68)}<tr><td class="lbl" style="height:22px">Chef de chantier :</td><td${A("lbl", ["Équipe"], "chef", prep.equipe.chef)}><b>${afaire("chef", esc(prep.equipe.chef))}</b>${tel ? ` <span class="fpx-tel${J("Équipe")}">${esc(tel)}</span>` : ""}</td></tr></table>
+    <table class="fpx-tb" style="margin-top:-1px">${cg(32, 20, 24, 24)}
+      <tr><td class="g">TYPE DE PIEUX</td><td colspan="3"${A("v", ["Type de pieux"], "typePieux", ma.typePieux)}><b>${esc(ma.typePieux)}</b></td></tr>
+      <tr><td class="g" rowspan="${diams.length + 2}"${I ? ' data-ed="ndc" style="cursor:pointer"' : ""}>INFORMATION<br>PIEUX${px.ndc && px.ndc.indice ? `<div class="fpx-pt">NDC ind ${esc(px.ndc.indice)}</div>` : ""}</td><td class="g">Ø</td><td class="g">Quantité</td><td class="g">Lg max (m)</td></tr>
+      ${info}
+      ${totalNdc}
+    </table>
+    <div class="fpx-ban">MATERIEL INTERNE</div>
+    <table class="fpx-tb">${cg(48, 26, 26)}
+      <tr class="h"><td class="g" rowspan="2">DÉSIGNATION</td><td class="g" colspan="2">CHARGEMENT</td></tr><tr class="h"><td class="g">Dépôt</td><td class="g">Chantier</td></tr>
+      <tr><td class="fpx-des"><b>FOREUSE PTC</b></td><td colspan="2"${A("v", ["Foreuse"], "foreusePx", ma.foreuse)}><b>${afaire("foreusePx", esc(ma.foreuse))}</b></td></tr>
+      ${lignesQ("interne", "Matériel interne").join("")}
+      ${plus("interne", "ajouter du matériel interne")}
+    </table>
+    <div class="fpx-ban">MATERIEL EXTERNE</div>
+    <table class="fpx-tb">${cg(48, 52)}
+      ${externe}
+      ${I ? `<tr class="pf-plus"><td colspan="2"><button type="button" data-plus-px="externe">+ ajouter du matériel externe</button></td></tr>` : ""}
+    </table>
+    <div class="fpx-ban">CONSOMMABLE</div>
+    <table class="fpx-tb">${cg(48, 26, 26)}
+      <tr class="h"><td class="g" rowspan="2">DÉSIGNATION</td><td class="g" colspan="2">CHARGEMENT</td></tr><tr class="h"><td class="g">Dépôt</td><td class="g">Chantier</td></tr>
+      ${conso.join("")}
+      ${plus("conso", "ajouter un consommable")}
+    </table>
+    <div class="fp-divers${J("Observation")}" style="min-height:16mm"><div class="t">OBSERVATION :</div><div class="c" id="fpDivers" contenteditable="true" spellcheck="true">${esc(prep.remarques.divers)}</div></div>
+  </div>
+</div>
+<table class="fp-signe">${cg(34, 33, 33)}
+  <tr><td class="g">PRÉPARÉ PAR :</td><td class="g">LE :</td><td class="g">SIGNATURE :</td></tr>
+  <tr><td class="vide"></td><td class="vide"></td><td class="vide"></td></tr>
+</table>
+</div>`;
+  }
+  /** Ce qui manque avant d'envoyer la fiche pieux */
+  function aCompleterPieux() {
+    const l = [];
+    const inf = prep.infos;
+    if (!ndcPx().length) l.push({ id: "ndc", t: "Note de calcul pieux", s: "à coller (Ø, quantités, Lg max)", ed: "ndc" });
+    if (vide(prep.equipe.chef)) l.push({ id: "chef", t: "Chef de chantier", ed: "chef" });
+    if (vide(prep.materiel.foreuse)) l.push({ id: "foreuse", t: "Foreuse PTC", s: "machine du chantier", ed: "foreusePx" });
+    if (vide(inf.dateChargement)) l.push({ id: "dateCh", t: "Date de chargement", ed: "dateCh" });
+    if (vide(inf.adresse) && vide(inf.commune)) l.push({ id: "adr", t: "Adresse", ed: "adresse" });
+    const so = diamsSansOutil();
+    if (so.length) l.push({ id: "outil", t: "Outil (rockbit)", s: `1 outil par Ø : ${so.map((d) => "Ø " + d).join(", ")} sans outil`, cible: `[data-px="outils.plats.${so[0]}.dep"]` });
+    if (!prep.plan || FTSPlanAcces.vide(prep.plan)) l.push({ id: "plan", conseil: true, t: "Plan d'accès", s: "pas de point GPS ni de vue · ne bloque pas l'envoi" });
+    return l;
+  }
+  /** Relevé de la fiche pieux (changements d'un indice à l'autre, surlignage jaune) */
+  function recapPieux() {
+    const inf = prep.infos, ma = prep.materiel;
+    const r = [];
+    const add = (k, v) => r.push([k, v == null ? "" : String(v).trim()]);
+    const qte = (dep, c) => [String(dep || "").trim() ? `dépôt ${String(dep).trim()}` : "", texteChant(c) ? `chantier ${texteChant(c)}` : ""].filter(Boolean).join(" · ");
+    add("Date d'intervention", inf.dateConnue && inf.date ? dateFr(inf.date) : "À DÉFINIR");
+    add("Durée", inf.duree === "" || inf.duree == null ? "" : `${typeof inf.duree === "number" ? fr(inf.duree) : inf.duree} ${inf.dureeUnite}`);
+    add("Date chargement", inf.dateChargement ? dateFr(inf.dateChargement) : "");
+    add("Équipe", prep.equipe.chef); add("Conducteur de travaux", inf.conducteur);
+    add("Adresse", inf.adresse); add("Commune", inf.commune);
+    add("Type de pieux", ma.typePieux); add("Foreuse", ma.foreuse);
+    P.diametresNdcPieux(ndcPx()).forEach((x) => add(`Pieux Ø ${x.d}`, `${x.nb} u · Lg max ${fr(x.lgMax, 2)} m`));
+    const diams = P.diametresFichePieux(ndcPx());
+    P.FAMILLES_PIEUX.forEach((f) => diams.forEach((d) => {
+      const c = (prep.outils[f.k] || {})[d] || {};
+      const dep = f.k === "vis" ? depVis(d).v : c.dep;
+      const v = qte(dep, c); if (v) add(kOut(f, d), v);
+    }));
+    prep.rallonges.forEach((x, i) => { const v = [x.long, qte(x.dep, x)].filter((y) => String(y || "").trim()).join(" · "); if (v) add(`Rallonge${i ? ` (${i + 1})` : ""}`, v); });
+    prep.interne.forEach((x, i) => { if (String(x.des || "").trim() || qte(x.dep, x)) add(`Matériel interne : ${x.des || i + 1}`, qte(x.dep, x)); });
+    prep.externe.forEach((x, i) => { if (String(x.des || "").trim() || String(x.val || "").trim()) add(`Matériel externe : ${x.des || i + 1}`, x.val); });
+    prep.conso.forEach((x, i) => { if (String(x.des || "").trim() || qte(x.dep, x)) add(`Consommable : ${x.des || i + 1}`, qte(x.dep, x)); });
+    add("Observation", prep.remarques.divers);
+    return r;
+  }
+  function majSourcesPieux() {
+    const chef = prep.equipe.chef, n = ndcPx().length;
+    const pl = prep.plan, nbV = pl ? pl.vues.filter(FTSPlanAcces.aImage).length : 0;
+    const ligne = (ic, fond, t, s, bouton, action) => `<div class="l"><span class="ic" style="background:${fond}">${ic}</span><div class="t">${t}<small>${s}</small></div>${bouton ? `<button type="button" class="sv-btn" data-src="${action}">${bouton}</button>` : ""}</div>`;
+    $("pfSources").innerHTML = [
+      ligne("📋", "#EAF1FE", "Ouverture de chantier", "adresse, date, durée, observation"),
+      ligne("👷", "#EAF1FE", chef ? `Équipe de ${esc(chef)}` : "Chef de chantier", chef ? (foreusePtcDuChef(chef) ? `foreuse attitrée : ${esc(foreusePtcDuChef(chef))}` : "pas de foreuse PTC attitrée dans le Parc") : "à choisir sur la fiche", chef ? "Changer" : "Choisir", "chef"),
+      ligne("📐", "#F1ECFB", "Note de calcul pieux", n ? `${px.ndc.indice ? `Ind ${esc(px.ndc.indice)} · ` : ""}${n} pieux · ${P.diametresNdcPieux(ndcPx()).map((x) => "Ø " + x.d).join(", ")} · vis calculées` : "pas encore collée", n ? "Ouvrir" : "Coller", "ndc"),
+      ligne("🗺️", pl && !FTSPlanAcces.vide(pl) ? "#EAF6EE" : "#FFF3E0", "Plan d'accès", pl && !FTSPlanAcces.vide(pl) ? `commun aux activités du chantier${nbV ? ` · ${nbV} vue${nbV > 1 ? "s" : ""}` : ""}` : "à faire (commun aux activités du chantier)", "Ouvrir", "plan"),
+    ].join("");
+  }
+  function majBandeauPieux() {
+    const b = $("pfBandeau"), n = ndcPx().length;
+    b.style.display = "";
+    const chips = [];
+    if (n) {
+      const s = FTSNdcPieux.resumer(ndcPx());
+      chips.push(`<span class="vi">NDC${px.ndc.indice ? ` ind ${esc(px.ndc.indice)}` : ""} · ${n} pieux</span>`);
+      chips.push(`<span>${P.diametresNdcPieux(ndcPx()).map((x) => `Ø ${x.d} → ${P.visPour(x.lgMax)} vis`).join(" · ")}</span>`);
+      chips.push(`<span>béton théorique ${FTSNdcPieux.fr(s.volume, 1)} m³</span>`);
+    }
+    b.className = "pf-bandeau" + (n ? "" : " w");
+    b.innerHTML = `<span class="ic">📐</span><div class="tx"><b>Note de calcul pieux</b><small>${n ? "Elle remplit « Information pieux » et le nombre de vis par Ø ((Lg max − 3 m) ÷ 5, arrondi au-dessus). C'est aussi la liste des N° Px du rapport journalier." : "Pas encore collée : colle l'onglet « TABLEAU RECAP. PIEUX » de la NDC. Elle remplit « Information pieux » et le nombre de vis."}</small>${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}</div><button type="button" class="sv-btn pri" data-bd="ndc">${n ? "Ouvrir la note de calcul" : "Coller la note de calcul"}</button>`;
+  }
+  const foreusesPtc = () => uniq(FTSParc.toutes().filter((m) => m.statut === "EN SERVICE" && /PTC|PIEUX/.test(String(m.categorie || "").toUpperCase())).map((m) => m.nom).concat(["LOCATION"]));
+  function foreusePtcDuChef(nomChef) {
+    const k = String(nomChef || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().split(/\s+/).filter(Boolean).sort().join(" ");
+    if (!k) return "";
+    const m = FTSParc.toutes().find((x) => x.statut === "EN SERVICE" && /PTC|PIEUX/.test(String(x.categorie || "").toUpperCase()) && x.chef
+      && String(x.chef).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().split(/\s+/).filter(Boolean).sort().join(" ") === k);
+    return m ? m.nom : "";
+  }
+  const chefsPieux = () => uniq(FTSPersonnel.chefs().filter((p) => ["PIEUX", "LES DEUX", ""].includes(String(p.categorie || "").toUpperCase())).map(FTSPersonnel.nomComplet));
+  /** Chantiers d'où le matériel peut venir (liste de la Supervision, sans celui-ci) */
+  function chantiersProvenance() {
+    try {
+      const d = JSON.parse(localStorage.getItem("fts_supervision_cache_v1") || "null");
+      return uniq(((d && d.chantiers) || []).filter((c) => c.id !== chantierId && !(c.meta && c.meta.statutChantier === "Termine")).map((c) => String(c.name || "").split(/\s/)[0]));
+    } catch (e) { return []; }
+  }
+  /** Préremplissage d'une nouvelle fiche pieux : ce que l'on sait du chantier (ouverture, fiche micropieux) */
+  function preremplirPieux(b, depuis) {
+    const src = depuis.infos;
+    Object.assign(b.infos, { adresse: src.adresse, commune: src.commune, conducteur: src.conducteur, duree: src.duree, dureeUnite: src.dureeUnite, dateConnue: src.dateConnue, date: src.date });
+    const ov = meta.ouverture;
+    if (ov) {
+      const notes = [ov.realisation && (ov.realisation.mode === "semaine" || ov.realisation.precision) ? `Réalisation prévue : ${ov.realisation.texte}` : "", ov.contraintes && ov.contraintes.hauteur ? `Hauteur limitée${ov.contraintes.hauteurVal ? " : " + ov.contraintes.hauteurVal : ""}` : "", ov.contraintes && ov.contraintes.acces ? "Accès difficile" : "", ov.infos || ""].filter(Boolean);
+      if (notes.length) b.remarques.divers = notes.join(" · ");
+    }
+  }
+
+  // ─── Activité affichée : fiche micropieux, battu ou pieux (même écran, même plan d'accès) ───
   const estBattu = () => !!prep && prep.type === "battu";
   const battageSeul = () => techniques().includes("Battage") && !techniques().includes("Micropieux");
   const nomFiche = (n) => P.nomPdf(code, n, prep.type);
   function majModeUi() {
-    const b = estBattu();
+    const b = estBattu(), x = estPieux();
     $("pfBandeau").style.display = b ? "none" : ""; // (l'attribut hidden ne suffit pas : le bandeau est en display:flex)
-    $("ongletFicheLib").textContent = b ? "Fiche de préparation battu" : "Fiche de préparation";
+    $("ongletFicheLib").textContent = b ? "Fiche de préparation battu" : x ? "Fiche de préparation pieux" : "Fiche de préparation";
     document.querySelectorAll(".pf-legende .lg.ndc").forEach((x) => { x.parentElement.style.display = b ? "none" : ""; });
     const aide = document.querySelector(".pf-aide");
-    if (aide) aide.innerHTML = b ? "Clique sur une case pour la changer · profilés et bastaings : <b>cases libres</b>, tape directement dans le tableau (Entrée = ligne suivante)."
+    if (aide) aide.innerHTML = x ? "Clique sur une case pour la changer · quantités et désignations : <b>tape directement</b> dans la case · colonne « Qté Chantier » : clique pour dire de quel chantier vient le matériel · vis : 5 m, outils : 3 m."
+      : b ? "Clique sur une case pour la changer · profilés et bastaings : <b>cases libres</b>, tape directement dans le tableau (Entrée = ligne suivante)."
       : "Clique sur une case pour la changer · dans une ligne ajoutée, tape puis <b>Tab</b> : « 12 » → 12 u, « 1.5 » → 1,5 ML, « 88.9 » → Ø 88,9, « 200x200x20 » → 200² x 20.";
-    document.querySelectorAll("#pxActBoutons button").forEach((x) => { if (x.dataset.act !== "Pieux" && !px.actif) x.classList.toggle("on", (x.dataset.act === "Battage") === b); });
+    document.querySelectorAll("#pxActBoutons button").forEach((y) => y.classList.toggle("on", y.dataset.act === (x ? "Pieux" : b ? "Battage" : "Micropieux")));
   }
-  /** Passe d'une fiche à l'autre (les deux restent en mémoire, Enregistrer les garde toutes les deux) */
+  /** Passe d'une fiche à l'autre (toutes restent en mémoire, Enregistrer les garde toutes) */
   function basculer(m) {
     if (!racine) return;
-    const cible = m === "battu" ? racine.battu : racine;
+    const cible = m === "battu" ? racine.battu : m === "pieux" ? racine.pieux : racine;
     if (prep !== cible) {
       fermerEditeur();
       prep = cible;
@@ -2159,6 +2458,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (tr) { tr.scrollIntoView({ block: "center", behavior: "smooth" }); tr.querySelector(".pf-libre").focus(); }
   }
   fiche.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-suppr-px],[data-plus-px]")) return; // fiche pieux : géré plus bas
     const plus = ev.target.closest("[data-plus]");
     if (plus) { ajouterLigne(plus.dataset.plus); return; }
     if (ev.target.closest("[data-plus-outil]")) {
@@ -2211,9 +2511,29 @@ document.addEventListener("DOMContentLoaded", () => {
     const div = ev.target.closest(".pf-libre");
     if (div && ev.key === "Enter") {
       ev.preventDefault();
-      const tr = div.closest("tr[data-sec]"), nb = tr ? tr.querySelectorAll(".pf-libre").length : 3;
+      const tr = div.closest("tr[data-sec]"), nb = tr ? tr.querySelectorAll(".pf-libre").length : div.dataset.px ? 1 : 3;
       const cases = [...fiche.querySelectorAll(".pf-libre")]; const n = cases[cases.indexOf(div) + nb] || cases[cases.indexOf(div) + 1]; if (n) n.focus(); else div.blur();
     }
+  });
+  // Fiche pieux : cases tapées directement (quantités, désignations, longueur de rallonge)
+  fiche.addEventListener("input", (ev) => {
+    const div = ev.target.closest && ev.target.closest("[data-px]"); if (!div || !estPieux()) return;
+    ecrirePx(div.dataset.px, div.innerText.replace(/\n/g, " ").trim());
+    div.closest("td").classList.remove("p-ndc", "p-afaire");
+    marquerSale(); majEtapesBientot();
+  });
+  fiche.addEventListener("click", (ev) => {
+    if (!estPieux()) return;
+    const pl = ev.target.closest("[data-plus-px]");
+    if (pl) {
+      const sec = pl.dataset.plusPx;
+      prep[sec].push(sec === "rallonges" ? { long: "", dep: "", chant: "", prov: "" } : sec === "externe" ? { des: "", val: "" } : { des: "", dep: "", chant: "", prov: "" });
+      marquerSale(); afficherFiche();
+      const d = fiche.querySelector(`[data-px="${sec}.${prep[sec].length - 1}.${sec === "rallonges" ? "long" : "des"}"]`); if (d) d.focus();
+      return;
+    }
+    const sx = ev.target.closest("[data-suppr-px]");
+    if (sx) { const [sec, i] = sx.dataset.supprPx.split(":"); prep[sec].splice(Number(i), 1); marquerSale(); afficherFiche(); majEtapes(); }
   });
   fiche.addEventListener("input", (ev) => {
     if (ev.target.id !== "fpDivers") return;
@@ -2275,6 +2595,18 @@ document.addEventListener("DOMContentLoaded", () => {
       objectifB: { t: "Objectif", s: "nombre de profilés", nombre: true, ...champ(() => prep.remarques, "objectif"), ecrire: (v) => { re.objectif = nombre(v) === "" ? v : nombre(v); },
         extra: () => `<div class="lb">Par</div><div class="ch" data-x="unite">${["PAR JOUR", "PAR SEMAINE"].map((u) => `<button type="button" data-v="${u}" class="${(re.objectifUnite || "PAR JOUR") === u ? "on" : ""}">${u.toLowerCase()}</button>`).join("")}</div>` },
     };
+    if (estPieux()) {
+      // Fiche pieux : chefs pieux (ou « les deux »), sa foreuse PTC attitrée s'il en a une
+      D.chef = { ...D.chef, choix: chefsPieux(), s: "sa foreuse PTC attitrée se met toute seule (s'il en a une dans le Parc)",
+        apres: () => { const m = foreusePtcDuChef(prep.equipe.chef); if (m && !prep.mains.foreusePx) { prep.materiel.foreuse = m; FTSShell.toast(`Foreuse de ${prep.equipe.chef} : ${m}`); } } };
+      D.foreusePx = { t: "Foreuse PTC", s: "Parc matériel, catégorie PIEUX (PTC)", ...champ(() => prep.materiel, "foreuse"), choix: foreusesPtc(), autre: true };
+      D.typePieux = { t: "Type de pieux", ...champ(() => prep.materiel, "typePieux"), choix: P.TYPES_PIEUX };
+      if (ed.startsWith("ext:")) {
+        const i = Number(ed.split(":")[1]);
+        return { t: prep.externe[i] && prep.externe[i].des ? prep.externe[i].des : "Matériel externe", s: "location : liste du Parc, ou autre", lire: () => (prep.externe[i] || {}).val, ecrire: (v) => { prep.externe[i].val = v; },
+          choix: ["AUCUNE"].concat(FTSParc.location()), autre: true, aucun: true };
+      }
+    }
     if (estBattu()) {
       // Chef : pas de kit micropieux (foreuse, injection…) ; son marteau attitré s'il en a un
       D.chef = { ...D.chef, s: "son marteau attitré se met tout seul (s'il en a un dans le Parc)",
@@ -2315,6 +2647,27 @@ document.addEventListener("DOMContentLoaded", () => {
         changerMain("adresse", { adresse: inf.adresse, commune: inf.commune });
         inf.adresse = pop.querySelector('[data-x="adr"]').value.trim(); inf.commune = pop.querySelector('[data-x="cp"]').value.trim();
         apresAdresse();
+        return true;
+      };
+    } else if (ed === "dateCh") {
+      const inf = prep.infos;
+      html = `<div class="t">Date de chargement</div><div class="s">jour où le matériel est chargé au dépôt</div>
+        <input type="date" data-x="d" value="${escA(inf.dateChargement || "")}"><div class="bas"><span></span><button type="button" class="ok" data-a="ok">OK</button></div>`;
+      appliquer = () => { inf.dateChargement = pop.querySelector('[data-x="d"]').value || ""; return true; };
+    } else if (ed.startsWith("chant:")) {
+      // Colonne « Qté Chantier » (pieux) : quantité récupérée sur un autre chantier, et lequel (04/12/2026)
+      const path = ed.slice(6), c = lirePx(path) || {};
+      const liste = chantiersProvenance();
+      html = `<div class="t">Récupéré sur un autre chantier</div><div class="s">quantité, puis le chantier d'où vient le matériel</div>
+        <input type="text" data-x="q" placeholder="Quantité (ex. 2)" value="${escA(c.chant || "")}">
+        <div class="lb">Chantier de provenance</div>
+        <input type="text" data-x="prov" list="pxProvListe" placeholder="Code chantier (ex. 26FTS120)" value="${escA(c.prov || "")}">
+        <datalist id="pxProvListe">${liste.map((x) => `<option value="${escA(x)}">`).join("")}</datalist>
+        <div class="bas">${c.chant || c.prov ? '<button type="button" data-a="vider">Vider</button>' : "<span></span>"}<button type="button" class="ok" data-a="ok">OK</button></div>`;
+      appliquer = (a) => {
+        const q = a === "vider" ? "" : pop.querySelector('[data-x="q"]').value.trim();
+        const pv = a === "vider" ? "" : pop.querySelector('[data-x="prov"]').value.trim().toUpperCase();
+        ecrirePx(`${path}.chant`, q); ecrirePx(`${path}.prov`, q ? pv : "");
         return true;
       };
     } else if (ed === "date") {
@@ -2429,6 +2782,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Ctrl + V sur la fiche (hors case) : collage de la NDC
   document.addEventListener("paste", (ev) => {
+    if ($("fenNdcPx").classList.contains("on")) return; // la fenêtre NDC pieux a sa propre zone de collage
     const fen = $("fenNdc").classList.contains("on");
     if (!fen && !$("tabFiche").classList.contains("on")) return;
     const t = ev.target;
@@ -2436,7 +2790,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const texte = ev.clipboardData && ev.clipboardData.getData("text/plain");
     if (!texte || !texte.includes("\t")) return;
     ev.preventDefault();
-    ouvrirCollage(texte);
+    if (estPieux()) ouvrirNdcPx(texte); else ouvrirCollage(texte);
   });
 
   $("btnImprimer").addEventListener("click", async () => {
@@ -3042,7 +3396,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return FTSPageGarde.pdf({
       code, nom, adresse: inf.adresse, commune: inf.commune, equipe: prep.equipe.chef,
       conducteur: inf.conducteur, telConducteur: cond && cond.telephone ? cond.telephone : "", logoSrc: "../assets/logo-fts.png",
-      activite: estBattu() ? "BATTAGE" : "MICROPIEUX",
+      activite: estBattu() ? "BATTAGE" : estPieux() ? "PIEUX" : "MICROPIEUX",
     });
   }
   const nomDossier = () => `${P.nomFichier(code)}_Dossier-papier.pdf`;
@@ -3275,6 +3629,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   function recap() {
     if (estBattu()) return recapBattu();
+    if (estPieux()) return recapPieux();
     const c = calcul();
     const q = (cle, n) => Math.max(0, n + marge(cle));
     const inf = prep.infos, ma = prep.materiel, re = prep.remarques;
@@ -3323,13 +3678,13 @@ document.addEventListener("DOMContentLoaded", () => {
   function texteObjet(n) {
     const e = prep.envoi;
     const ar = e && String(e.indice) !== String(n) ? ` (annule et remplace l'indice ${e.indice})` : "";
-    return `${code} ${nom} - Fiche de préparation de chantier${estBattu() ? " BATTU" : ""} - Indice ${n}${ar}`;
+    return `${code} ${nom} - Fiche de préparation de chantier${estBattu() ? " BATTU" : estPieux() ? " PIEUX" : ""} - Indice ${n}${ar}`;
   }
   function texteMessage(n) {
     const e = prep.envoi, inf = prep.infos;
     const ar = e && String(e.indice) !== String(n) ? `, qui annule et remplace l'indice ${e.indice}` : "";
     const lignes = ["Bonjour,", "",
-      `Vous trouverez ci-joint la fiche de préparation${estBattu() ? " battu" : ""} du chantier ${code} ${nom}, indice ${n}${ar}${planJoint() ? ", ainsi que le plan d'accès" : ""}.`];
+      `Vous trouverez ci-joint la fiche de préparation${estBattu() ? " battu" : estPieux() ? " pieux" : ""} du chantier ${code} ${nom}, indice ${n}${ar}${planJoint() ? ", ainsi que le plan d'accès" : ""}.`];
     const chg = changements();
     if (e && chg.length) lignes.push("", `Changements depuis l'indice ${e.indice} :`, ...chg.map((l) => "- " + l));
     const duree = inf.duree === "" || inf.duree == null ? "" : ` pour ${typeof inf.duree === "number" ? fr(inf.duree) : inf.duree} ${String(inf.dureeUnite).toLowerCase()}`;
@@ -3451,7 +3806,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       pagesPdf.push({ img, hMm });
       doc.addImage(img, "JPEG", M, M, L, Math.min(H, hMm));
-      doc.setProperties({ title: `${code} - Fiche de préparation${estBattu() ? " battu" : ""} - Indice ${indice}` });
+      doc.setProperties({ title: `${code} - Fiche de préparation${estBattu() ? " battu" : estPieux() ? " pieux" : ""} - Indice ${indice}` });
       return doc.output("blob");
     } finally {
       prep.indice = sauve; indicePdf = null;
@@ -3850,10 +4205,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-fermer-tiroir]").forEach((b) => b.addEventListener("click", fermerTiroirs));
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape" || document.querySelector(".pb-ov") || pop.classList.contains("on")) return;
-    if ($("fenNdc").classList.contains("on")) fermerNdc(); else fermerTiroirs();
+    if ($("fenNdcPx").classList.contains("on")) fermerNdcPx(); else if ($("fenNdc").classList.contains("on")) fermerNdc(); else fermerTiroirs();
   });
   /** Fenêtre « Note de calcul et ciment » */
   function ouvrirNdc() {
+    if (estPieux()) return ouvrirNdcPx();
     fermerEditeur();
     afficherNdc(); afficherFournitures();
     if (prep.ndc.pieux.length) fermerCollage(); else ouvrirCollage();
@@ -3893,31 +4249,33 @@ document.addEventListener("DOMContentLoaded", () => {
   const techniques = () => FTSDrive.techniquesChantier(meta || {});
   const aPieux = () => techniques().includes("Pieux");
   const pieuxSeul = () => aPieux() && !techniques().some((t) => t === "Micropieux" || t === "Battage");
-  /** Barre « Activité du chantier » (seulement si le chantier a des pieux) */
+  /** Barre « Activité du chantier » : une fiche par activité, affichée si le chantier en a plusieurs */
   function pxMonter() {
-    // Une fiche par activité (30/11/2026) : la barre n'apparaît que si le chantier en a plusieurs
     const acts = ["Micropieux", "Battage", "Pieux"].filter((t) => techniques().includes(t));
-    if (acts.length < 2) { $("pxActivites").hidden = true; if (pieuxSeul()) pxActiver(true); return; }
+    if (acts.length < 2) { $("pxActivites").hidden = true; return; }
     $("pxActBoutons").innerHTML = acts.map((t) => `<button type="button" data-act="${escA(t)}">${esc(t.toUpperCase())}</button>`).join("");
     $("pxActNote").textContent = "une fiche de préparation par activité";
     $("pxActivites").hidden = false;
-    pxActiver(pieuxSeul() || location.hash === "#pieux");
-  }
-  function pxActiver(on) {
-    px.actif = on;
-    document.querySelectorAll("#pxActBoutons button").forEach((b) => b.classList.toggle("on", on ? b.dataset.act === "Pieux" : b.dataset.act === (estBattu() ? "Battage" : "Micropieux")));
-    $("pxPage").hidden = !on;
-    $("prTabs").style.display = on ? "none" : ""; $("prStatus").style.display = on ? "none" : "";
-    document.querySelectorAll("#svPage > .sv-tab").forEach((x) => { x.style.display = on ? "none" : ""; });
-    ["etatSave", "btnEnregistrer", "btnValider"].forEach((id) => { const el = $(id); if (el) el.style.display = on ? "none" : ""; });
-    if (on) pxCharger();
   }
   $("pxActBoutons").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-act]"); if (!b) return;
-    pxActiver(b.dataset.act === "Pieux");
-    if (b.dataset.act !== "Pieux") basculer(b.dataset.act === "Battage" ? "battu" : "mpx");
-    history.replaceState(null, "", b.dataset.act === "Pieux" ? "#pieux" : b.dataset.act === "Battage" ? "#battu" : location.pathname + location.search);
+    const m = b.dataset.act === "Pieux" ? "pieux" : b.dataset.act === "Battage" ? "battu" : "mpx";
+    basculer(m);
+    history.replaceState(null, "", m === "pieux" ? "#pieux" : m === "battu" ? "#battu" : location.pathname + location.search);
   });
+  /** Fenêtre « Note de calcul pieux » (ouverte depuis la fiche pieux) */
+  async function ouvrirNdcPx(texte) {
+    fermerEditeur();
+    $("fenNdcPx").classList.add("on"); $("fenNdcPx").setAttribute("aria-hidden", "false");
+    await pxCharger();
+    if (texte) { pxOuvrirCollage(); $("pxTexte").value = texte; px.collage = null; pxAnalyser(); }
+  }
+  function fermerNdcPx() {
+    $("fenNdcPx").classList.remove("on"); $("fenNdcPx").setAttribute("aria-hidden", "true");
+    if (pret && estPieux()) { afficherFiche(); majEtapes(); }
+  }
+  document.querySelectorAll("[data-fermer-ndcpx]").forEach((b) => b.addEventListener("click", fermerNdcPx));
+  $("fenNdcPx").addEventListener("mousedown", (ev) => { if (ev.target === $("fenNdcPx")) fermerNdcPx(); });
   async function pxCharger() {
     if (px.charge) return pxAfficher();
     $("pxStatus").hidden = false; $("pxStatus").textContent = "Chargement de la note de calcul pieux…";
@@ -4064,8 +4422,9 @@ document.addEventListener("DOMContentLoaded", () => {
       px.ndc = r.data;
       if (r.meta) meta = r.meta;
       px.collage = null; $("pxTexte").value = "";
-      FTSShell.toast(`NDC pieux enregistrée : ${r.data.pieux.length} pieux`);
+      FTSShell.toast(`NDC pieux enregistrée : ${r.data.pieux.length} pieux · fiche pieux mise à jour`);
       pxAfficher();
+      if (racine && racine.pieux) { racine.pieux.nbNdc = r.data.pieux.length; if (estPieux()) { marquerSale(); afficherFiche(); majEtapes(); } }
     } catch (e) {
       $("pxMsg").textContent = `Enregistrement impossible : ${e.message}`; $("pxMsg").className = "sv-mstatus err";
       b.disabled = false;

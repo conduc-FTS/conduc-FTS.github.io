@@ -636,6 +636,94 @@ const FTSPreparation = (() => {
     };
   }
 
+  // ── Fiche de préparation PIEUX (04/12/2026, maquette-prepa-pieux.html) ──
+  // Modèle : Excel « LISTE BESOINS CHANTIER-PTC ». Rangée dans le même preparation.json,
+  // sous « pieux » (comme le battu). Le bloc « Information pieux » vient de la NDC pieux
+  // (ndc-pieux.json) ; seul le nombre de pieux est recopié dans la fiche (résumé Supervision).
+  // Règles de Clément (04/12/2026) : vis de 5 m, outil (rockbit) de 3 m, 1 outil par Ø ;
+  // vis par Ø = (Lg max − 3 m d'outil) / 5, arrondi au-dessus (ex. 22 m → 4 vis + 1 outil).
+  // Dépôt = chargé au dépôt ; Chantier = récupéré sur un autre chantier (lequel : « prov »).
+  const DIAMETRES_PIEUX = [320, 420, 520, 620, 720, 820];
+  const FAMILLES_PIEUX = [
+    { k: "vis", lib: "VIS", long: "5 m" },
+    { k: "plats", lib: "ROCKBIT PLATS", long: "3 m", outil: true },
+    { k: "type3", lib: "ROCKBIT TYPE 3", long: "3 m", outil: true },
+    { k: "conique", lib: "ROCKBIT CONIQUE", long: "3 m", outil: true },
+    { k: "guides", lib: "GUIDES", long: "" },
+  ];
+  const LONG_VIS = 5, LONG_OUTIL = 3;
+  const TYPES_PIEUX = ["PTC", "PTC Type 3"];
+  const INTERNE_PIEUX = [
+    { des: "Pompe à béton", dep: "✔" }, { des: "Rack manches à béton", dep: "✔" }, { des: "Pelle 14T", dep: "" },
+    { des: "Container", dep: "✔" }, { des: "Cuve GNR", dep: "✔" },
+  ];
+  /** Nombre de vis de 5 m pour forer `lgMax` m avec l'outil de 3 m en pied */
+  function visPour(lgMax) {
+    const L = nombre(lgMax);
+    if (!(L > 0)) return "";
+    return Math.max(0, Math.ceil((L - LONG_OUTIL) / LONG_VIS - EPS));
+  }
+  /** Ø présents dans la NDC pieux : [{ d, nb, lgMax }] triés */
+  function diametresNdcPieux(pieux) {
+    const m = new Map();
+    (pieux || []).forEach((p) => {
+      const d = nombre(p.phi); if (!(d > 0)) return;
+      const x = m.get(d) || { d, nb: 0, lgMax: 0 };
+      x.nb++; const L = nombre(p.long); if (L > x.lgMax) x.lgMax = L;
+      m.set(d, x);
+    });
+    return [...m.values()].sort((a, b) => a.d - b.d);
+  }
+  /** Lignes Ø de la fiche : les 6 Ø de l'Excel + ceux de la NDC qui n'y sont pas */
+  function diametresFichePieux(pieux) {
+    return [...new Set([...DIAMETRES_PIEUX, ...diametresNdcPieux(pieux).map((x) => x.d)])].sort((a, b) => a - b);
+  }
+  const caseQte = (x) => ({ dep: x && x.dep != null ? String(x.dep) : "", chant: x && x.chant != null ? String(x.chant) : "", prov: x && x.prov != null ? String(x.prov) : "" });
+  function nouvellePieux(meta) {
+    const b = nouvellePreparation(meta);
+    b.type = "pieux";
+    b.infos = { ...b.infos, dateChargement: "" };
+    b.materiel = { foreuse: "", typePieux: "PTC" };
+    b.outils = {}; FAMILLES_PIEUX.forEach((f) => { b.outils[f.k] = {}; });
+    b.rallonges = [{ long: "", dep: "", chant: "", prov: "" }];
+    b.interne = INTERNE_PIEUX.map((x) => ({ des: x.des, dep: x.dep, chant: "", prov: "" }));
+    b.externe = [{ des: "Nacelle", val: "" }];
+    b.conso = [];
+    b.remarques = { divers: "" };
+    b.lignes = {};
+    b.nbNdc = 0;
+    return b;
+  }
+  function normaliserPieux(p, meta) {
+    const base = nouvellePieux(meta);
+    p = p || {};
+    const outils = {};
+    FAMILLES_PIEUX.forEach((f) => {
+      outils[f.k] = {};
+      const src = (p.outils && p.outils[f.k]) || {};
+      Object.keys(src).forEach((d) => { outils[f.k][d] = caseQte(src[d]); });
+    });
+    const lignesQ = (l, def) => (Array.isArray(l) ? l : def).map((x) => ({ des: String((x && x.des) || ""), ...caseQte(x) }));
+    const envoi = p.envoi && p.envoi.indice ? { historique: [], recap: [], ...p.envoi } : null;
+    return {
+      ...base, ...p,
+      type: "pieux",
+      infos: { ...base.infos, ...(p.infos || {}) },
+      equipe: { ...base.equipe, ...(p.equipe || {}) },
+      materiel: { ...base.materiel, ...(p.materiel || {}) },
+      remarques: { ...base.remarques, ...(p.remarques || {}) },
+      outils,
+      rallonges: (Array.isArray(p.rallonges) ? p.rallonges : base.rallonges).map((x) => ({ long: String((x && x.long) || ""), ...caseQte(x) })),
+      interne: lignesQ(p.interne, base.interne),
+      externe: (Array.isArray(p.externe) ? p.externe : base.externe).map((x) => ({ des: String((x && x.des) || ""), val: String((x && x.val) || "") })),
+      conso: lignesQ(p.conso, []),
+      ndc: base.ndc, pastilles: base.pastilles, tubesManuels: [], ciment: base.ciment, marges: {}, lignes: {},
+      nbNdc: Number(p.nbNdc) || 0,
+      mains: p.mains && typeof p.mains === "object" ? p.mains : {},
+      envoi,
+    };
+  }
+
   function sansAncienOutil(re) { delete re.outil; delete re.outilDiam; return re; }
   /** Micropieux d'essai : interrupteur oui / non + nombre (anciennes fiches : déduit du texte) */
   function essais(re, lu) {
@@ -675,7 +763,7 @@ const FTSPreparation = (() => {
   function nomFichier(t) {
     return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
   }
-  function nomPdf(code, indice, type) { return `${nomFichier(code)}_Fiche-preparation${type === "battu" ? "-battu" : ""}_Ind${nomFichier(indice)}.pdf`; }
+  function nomPdf(code, indice, type) { return `${nomFichier(code)}_Fiche-preparation${type === "battu" ? "-battu" : type === "pieux" ? "-pieux" : ""}_Ind${nomFichier(indice)}.pdf`; }
   /** Indice proposé pour le prochain envoi */
   function prochainIndice(prep, modifiee) {
     const e = prep.envoi;
@@ -757,29 +845,32 @@ const FTSPreparation = (() => {
       indice: p.indice === "" || p.indice == null ? "" : p.indice,
       dateConnue: !!inf.dateConnue, date: inf.dateConnue ? inf.date || "" : "",
       chef: (p.equipe && p.equipe.chef) || "", conducteur: inf.conducteur || "",
-      nbPieux: ((p.ndc && p.ndc.pieux) || []).length, foreuse: ma.foreuse || "",
+      nbPieux: p.type === "pieux" ? Number(p.nbNdc) || 0 : ((p.ndc && p.ndc.pieux) || []).length, foreuse: ma.foreuse || "",
       envoi: p.envoi ? { indice: p.envoi.indice || "", le: p.envoi.le || "" } : null,
       majLe: p.majLe || "",
     };
   }
   /**
    * @param {object} prep  préparation du chantier (fiche micropieux) ; prep.battu = fiche battu
-   * @param {{battuSeul?: boolean}} [opts] chantier de battage seul : la fiche battu fait l'état « Préparation » du chantier
+   * @param {{battuSeul?: boolean, pieuxSeul?: boolean}} [opts] chantier d'une seule activité (battage ou pieux) :
+   *   sa fiche fait l'état « Préparation » du chantier ; prep.pieux = fiche pieux (04/12/2026)
    */
   async function enregistrer(chantierId, prep, opts = {}) {
     const dossierId = await dossierDonnees(chantierId);
     const data = { ...prep, majLe: new Date().toISOString() };
     if (data.battu) { const { plan, ...b } = data.battu; data.battu = { ...b, majLe: data.majLe }; } // plan : celui du chantier, pas recopié
+    if (data.pieux) { const { plan, ...b } = data.pieux; data.pieux = { ...b, majLe: data.majLe }; }
     const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
     await FTSDrive.uploadFile(blob, NOM_FICHIER, "application/json", dossierId, { remplacerSiExiste: true });
     // Résumé dans les métadonnées du chantier (non bloquant : la fiche est déjà enregistrée)
     let meta = null;
     try {
       meta = await FTSDrive.getMetadonneesChantier(chantierId);
-      meta = { ...meta, preparation: opts.battuSeul && data.battu ? resume(data.battu) : resume(data) };
+      const src = opts.pieuxSeul && data.pieux ? data.pieux : opts.battuSeul && data.battu ? data.battu : data;
+      meta = { ...meta, preparation: resume(src) };
       if (data.battu) meta.preparationBattu = resume(data.battu); else delete meta.preparationBattu;
+      if (data.pieux) meta.preparationPieux = resume(data.pieux); else delete meta.preparationPieux;
       // Le conducteur de la fiche devient le conducteur du chantier (liste « Mes chantiers »)
-      const src = opts.battuSeul && data.battu ? data.battu : data;
       const cond = String((src.infos && src.infos.conducteur) || "").trim();
       if (cond) meta.conducteur = cond;
       // Point GPS du plan d'accès : gardé aussi sur le chantier
@@ -813,6 +904,7 @@ const FTSPreparation = (() => {
     analyserCollage, lirePieux, fusionner,
     nouvellePreparation, normaliser, lire, enregistrer, resume, NOM_DONNEES, dossierDonnees,
     SECTIONS_BATTU, COLONNES_BATTU, nouvelleBattu, normaliserBattu,
+    DIAMETRES_PIEUX, FAMILLES_PIEUX, TYPES_PIEUX, LONG_VIS, LONG_OUTIL, visPour, diametresNdcPieux, diametresFichePieux, nouvellePieux, normaliserPieux,
     DESTINATAIRES, adresses, adresseValide, nomFichier, nomPdf, prochainIndice, comparer, clesChangees, texteEssais, epaisseurPour,
   };
 })();

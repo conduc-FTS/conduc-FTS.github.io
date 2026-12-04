@@ -1445,8 +1445,8 @@ document.addEventListener("DOMContentLoaded", () => {
         id: c.id, nomComplet: c.name, code: sp > 0 ? c.name.slice(0, sp) : c.name, nom: sp > 0 ? c.name.slice(sp + 1) : c.name,
         etat, r, date, note: manque.join(" · "), meta,
         tech: FTSDrive.techniquesChantier(meta),
-        // Fiche de préparation micropieux : pas pour un chantier uniquement en pieux
-        avenir: !r && !FTSDrive.techniquesChantier(meta).some((t) => t === "Micropieux" || t === "Battage"),
+        // Chantier uniquement en pieux : il a sa fiche de préparation PIEUX depuis le 04/12/2026 (plus « à venir »)
+        avenir: false,
       };
     }).sort((a, b) => (a.date && b.date ? a.date - b.date : a.date ? -1 : b.date ? 1 : a.code.localeCompare(b.code, "fr", { numeric: true })));
   }

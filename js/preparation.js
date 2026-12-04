@@ -12,9 +12,9 @@
  *    accepté qui couvre le reste (reste < 1 m → tube de 1,5 m).
  *  - Tubes secondaires : en tête de pieu, sur la longueur de la NDC, ils
  *    S'AJOUTENT aux tubes principaux.
- *  - Platine : barre → percée (table des perçages) ; sinon Ø du tube
- *    secondaire ; sinon Ø du tube principal (le mot « collerette » n'est
- *    plus écrit, demande de Clément le 10/11/2026).
+ *  - Platine : barre → percée (table des perçages), jamais de collerette ;
+ *    sans barre → Ø du plus gros tube du pieu, principal ou secondaire
+ *    (02/12/2026). Le mot « collerette » n'est plus écrit (10/11/2026).
  *  - Ciment théorique : (section forage − section acier du tube principal)
  *    × longueur × dosage × (1 + surconsommation). Barres et tubes
  *    secondaires négligés.
@@ -107,9 +107,9 @@ const FTSPreparation = (() => {
       const pc = percagePour ? nombre(percagePour(barre)) : "";
       return pc !== "" ? `PERCE EN ${fr(pc)}mm` : `PERCE (barre Ø${fr(barre)} : perçage à définir)`;
     }
-    if (nombre(p.tubeSecD) > 0) return `Ø ${fr(p.tubeSecD)}`;
-    if (nombre(p.tubeD) > 0) return `Ø ${fr(p.tubeD)}`;
-    return "";
+    // Sans barre : Ø du plus gros tube du pieu, principal ou secondaire (Clément, 02/12/2026)
+    const dMax = Math.max(Number(nombre(p.tubeD)) || 0, Number(nombre(p.tubeSecD)) || 0);
+    return dMax > 0 ? `Ø ${fr(dMax)}` : "";
   }
   /**
    * Section de platine écrite comme sur la fiche (17/11/2026) : « 200² x 20 »

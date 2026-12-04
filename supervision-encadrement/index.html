@@ -226,6 +226,10 @@ tr.pp-libre { background: #FFFCF0; }
 .sv-code { font-size: 0.74rem; color: var(--text-sub); display: block; }
 .sv-nom { font-weight: 700; }
 .sv-tag { font-size: 0.64rem; font-weight: 800; margin-left: 6px; color: var(--text-sub); white-space: nowrap; }
+/* Vue d'ensemble : filtre En cours / À venir / Tous en noir, alerte sans rapport (04/12/2026) */
+.sv-seg.etat button.on { background: var(--anthracite); color: #fff; }
+.sv-seg .n { font-size: 0.72rem; opacity: 0.7; margin-left: 2px; }
+.sv-tag.sv-tag-alerte { display: table; margin: 3px 0 0; padding: 2px 8px; border-radius: 20px; background: #FEF3C7; color: #A15C00; }
 .sv-badges { display: flex; gap: 4px; flex-wrap: wrap; }
 .sv-badge { font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
 .sv-b-Micropieux { background: #EAF1FE; color: #2A5DBF; }
@@ -426,7 +430,7 @@ button.am-c:hover{box-shadow:0 0 0 3px rgba(253,202,1,.35)}.am-c.on{background:#
     <button type="button" class="se-nav-btn" data-view="se-view-preparation"><span class="ic">📋</span>Préparation<span class="sv-pill" id="navPrepaPill" hidden></span></button>
     <button type="button" class="se-nav-btn" data-view="se-view-resultats"><span class="ic">💶</span>Résultats<span class="sv-pill" id="navResultatsPill" hidden></span></button>
     <button type="button" class="se-nav-btn" data-view="se-view-archives"><span class="ic">🗄️</span>Archives</button>
-    <button type="button" class="se-nav-btn" data-view="se-view-documents"><span class="ic">📁</span>Documents</button>
+    <button type="button" class="se-nav-btn" data-view="se-view-documents"><span class="ic">🗂️</span>Rapports &amp; registres</button>
     <div class="sv-grp">POINTAGES</div>
     <a href="../recap-hebdo/index.html?type=materiel"><span class="ic">🔧</span>Matériel</a>
     <a href="../recap-hebdo/index.html?type=personnel"><span class="ic">👷</span>Personnel</a>
@@ -469,7 +473,7 @@ button.am-c:hover{box-shadow:0 0 0 3px rgba(253,202,1,.35)}.am-c.on{background:#
   <!-- ─── VUE D'ENSEMBLE ─────────────────────────────────── -->
   <div class="se-view active" id="se-view-overview">
     <div class="sv-kpis" id="kpis">
-      <div class="sv-kpi" id="kpiActifs"><div class="ico">🏗️</div><div><div class="l">Chantiers actifs</div><div class="v">—</div><div class="s">&nbsp;</div></div></div>
+      <div class="sv-kpi" id="kpiActifs"><div class="ico">🏗️</div><div><div class="l">Chantiers en cours</div><div class="v">—</div><div class="s">&nbsp;</div></div></div>
       <div class="sv-kpi mp" id="kpiMpx"><div class="ico">🔩</div><div><div class="l">Mpx cette semaine</div><div class="v">—</div><div class="s">&nbsp;</div></div></div>
       <div class="sv-kpi px avenir" id="kpiPieux"><div class="ico">🏛️</div><div><div class="l">Pieux cette semaine</div><div class="v">—</div><div class="s">rapport pieux à venir</div></div></div>
       <div class="sv-kpi" id="kpiRetard"><div class="ico">⏱️</div><div><div class="l">En retard</div><div class="v">—</div><div class="s">jours de rapport &gt; durée prévue</div></div></div>
@@ -478,11 +482,18 @@ button.am-c:hover{box-shadow:0 0 0 3px rgba(253,202,1,.35)}.am-c.on{background:#
 
     <section class="sv-panel">
       <div class="sv-ph">
-        <h2>Chantiers en cours</h2>
+        <h2>Chantiers</h2>
+        <!-- En cours = au moins un rapport et pas marqué terminé ; À venir = aucun rapport (04/12/2026) -->
+        <div class="sv-seg etat" id="etatFilterChips">
+          <button type="button" data-e="cours" class="on">En cours</button>
+          <button type="button" data-e="venir">À venir</button>
+          <button type="button" data-e="tous">Tous</button>
+        </div>
         <div class="sv-seg" id="typeFilterChips">
           <button type="button" data-f="tous" class="on">Tous</button>
           <button type="button" data-f="mp">Micropieux</button>
           <button type="button" data-f="px">Pieux</button>
+          <button type="button" data-f="bt">Battage</button>
         </div>
         <span class="sv-sp"></span>
         <label class="sv-chk"><input type="checkbox" id="afficherTermines"> Afficher les terminés</label>
@@ -658,7 +669,7 @@ button.am-c:hover{box-shadow:0 0 0 3px rgba(253,202,1,.35)}.am-c.on{background:#
 
   <!-- ─── DOCUMENTS (js/documents-bureau.js) ──────────────────── -->
   <div class="se-view" id="se-view-documents">
-    <div class="se-page-title">Documents</div>
+    <div class="se-page-title">Rapports &amp; registres</div>
     <div id="documentsBureau"></div>
   </div>
 
@@ -887,7 +898,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ─── Navigation (barre latérale + barre d'onglets mobile) ─────────
   const TITRES_VUES = {
     "se-view-overview": "Vue d'ensemble", "se-view-stats": "Statistiques", "se-view-preparation": "Préparation de chantier", "se-view-personnel": "Personnel FTS",
-    "se-view-parc": "Parc matériel", "se-view-acces": "Accès", "se-view-ouverture": "Ouverture de chantier", /* OUVERTURE CHANTIER */ "se-view-archives": "Archives", "se-view-documents": "Documents", "se-view-resultats": "Résultats chantier", "se-view-adresses": "Adresses Personnel",
+    "se-view-parc": "Parc matériel", "se-view-acces": "Accès", "se-view-ouverture": "Ouverture de chantier", /* OUVERTURE CHANTIER */ "se-view-archives": "Archives", "se-view-documents": "Rapports & registres", "se-view-resultats": "Résultats chantier", "se-view-adresses": "Adresses Personnel",
   };
 
   function fermerMenuMobile() { document.body.classList.remove("menu-ouvert"); }
@@ -1069,13 +1080,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ─── Vue d'ensemble ──────────────────────────────────────────────
   let filtreFamille = "tous";
+  let filtreEtat = "cours";      // cours | venir | tous (04/12/2026)
   let filtreRecherche = "";
   let triColonne = "nom";
   let triSens = 1;
 
   const aMpx = (tech) => tech.includes("Micropieux") || tech.includes("Battage");
   const aPieux = (tech) => tech.includes("Pieux");
-  const FAMILLES = { tous: () => true, mp: aMpx, px: aPieux };
+  // Filtres métier (04/12/2026) : Micropieux, Pieux et Battage séparés. Le battage reste
+  // compté en Mpx dans les chiffres (aMpx) tant qu'il n'a pas son propre compteur.
+  const FAMILLES = { tous: () => true, mp: (t) => t.includes("Micropieux"), px: aPieux, bt: (t) => t.includes("Battage") };
+  const LIB_FAMILLE = { tous: "Tous", mp: "Micropieux", px: "Pieux", bt: "Battage" };
+  const LIB_ETAT = { cours: "En cours", venir: "À venir", tous: "Tous" };
+  /** Jours ouvrés (lun.–ven.) écoulés depuis une date, la date elle-même non comprise */
+  function joursOuvresDepuis(d, aujourdhui) {
+    let n = 0; const x = jourSeul(d);
+    while (x < aujourdhui) { x.setDate(x.getDate() + 1); const j = x.getDay(); if (j !== 0 && j !== 6 && x <= aujourdhui) n++; }
+    return n;
+  }
+  const SEUIL_SANS_RAPPORT = 5; // jours ouvrés sans rapport → chantier signalé en orange
+  /** En cours = au moins un rapport (micropieux ou pieux) et pas marqué terminé */
+  const etatDe = (c) => (c.termine ? "termine" : c.dernier ? "cours" : "venir");
 
   function lundiDeLaSemaine(d) {
     const date = new Date(d);
@@ -1139,6 +1164,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const equipe = equipeDuJour(s.personnel, dateChef, chef);
       s.materiel.forEach((r) => { const x = FTSSheets.parseDateFR(r[0]); if (x && (!dernier || x > dernier)) dernier = x; });
       const ecartJours = dernier ? Math.round((aujourdhui - jourSeul(dernier)) / 86400000) : null;
+      const ouvresSansRapport = dernier ? joursOuvresDepuis(dernier, aujourdhui) : null;
 
       // Production : le rapport actuel ne distingue pas encore micropieux /
       // pieux / battage — tout est compté en Mpx tant que le rapport Pieux
@@ -1167,7 +1193,8 @@ document.addEventListener("DOMContentLoaded", () => {
         pieuxPrevus: meta.pieuxPrevus || null,
         jours, duree, enRetard: !termine && !!(duree && jours && jours > duree),
         chef, equipe, chefPrevu: (meta.preparation && meta.preparation.chef) || "", ctx: meta.conducteur || "",
-        dernier, ecartJours,
+        dernier, ecartJours, ouvresSansRapport,
+        sansRapport: !termine && dernier != null && ouvresSansRapport >= SEUIL_SANS_RAPPORT,
         mpxSemaine, heuresSemaine, personnesSemaine: persoSemaine.map((r) => (r[1] || "").trim().toUpperCase()).filter(Boolean),
       };
     });
@@ -1187,6 +1214,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const q = filtreRecherche.trim().toLowerCase();
     return toutes.filter((c) => {
       if (c.termine && !avecTermines) return false;
+      // Une recherche porte sur tous les chantiers (sinon un chantier « à venir » cherché depuis « En cours » serait introuvable)
+      if (!q && filtreEtat !== "tous" && etatDe(c) !== filtreEtat) return false;
       if (!FAMILLES[filtreFamille](c.tech)) return false;
       if (q && !`${c.code} ${c.nom} ${c.chef} ${c.ctx} ${c.equipe ? c.equipe.noms.join(" ") : ""}`.toLowerCase().includes(q)) return false;
       return true;
@@ -1195,12 +1224,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function majKpis(toutes) {
     const famille = toutes.filter((c) => !c.termine && FAMILLES[filtreFamille](c.tech));
-    const actifs = famille.filter((c) => c.jours);
+    const actifs = famille.filter((c) => etatDe(c) === "cours");
+    const aVenir = famille.filter((c) => etatDe(c) === "venir").length;
     const enTravail = actifs.filter((c) => c.statut === "TRAVAIL").length;
     const enPanne = actifs.filter((c) => c.statut === "PANNE").length;
     const kv = (id, v, s) => { $(id).querySelector(".v").textContent = v; if (s !== undefined) $(id).querySelector(".s").textContent = s; };
 
-    kv("kpiActifs", actifs.length, `${enTravail} en travail${enPanne ? ` · ${enPanne} en panne` : ""}`);
+    kv("kpiActifs", actifs.length, `${aVenir} à venir${enTravail ? ` · ${enTravail} en travail` : ""}${enPanne ? ` · ${enPanne} en panne` : ""}`);
     const mpxCumul = toutes.filter((c) => FAMILLES[filtreFamille](c.tech)).reduce((t, c) => t + (c.mpx || 0), 0);
     kv("kpiMpx", famille.reduce((t, c) => t + c.mpxSemaine, 0), `cumul : ${mpxCumul} Mpx`);
     const retard = actifs.filter((c) => c.enRetard).length;
@@ -1211,14 +1241,23 @@ document.addEventListener("DOMContentLoaded", () => {
     kv("kpiHeures", `${Math.round(heures)} h`, `${personnes} personne${personnes > 1 ? "s" : ""}`);
 
     $("kpiMpx").hidden = filtreFamille === "px";
-    $("kpiPieux").hidden = filtreFamille === "mp";
+    $("kpiPieux").hidden = filtreFamille === "mp" || filtreFamille === "bt";
     $("kpis").style.setProperty("--nk", filtreFamille === "tous" ? 5 : 4);
 
+    // Compteurs : chaque filtre compte dans l'autre filtre choisi (hors terminés)
+    const dansEtat = (c, e) => e === "tous" || etatDe(c) === e;
+    document.querySelectorAll("#etatFilterChips button").forEach((b) => {
+      const n = toutes.filter((c) => !c.termine && dansEtat(c, b.dataset.e) && FAMILLES[filtreFamille](c.tech)).length;
+      b.innerHTML = `${LIB_ETAT[b.dataset.e]} <span class="n">${n}</span>`;
+      b.classList.toggle("on", b.dataset.e === filtreEtat);
+    });
     document.querySelectorAll("#typeFilterChips button").forEach((b) => {
-      const n = toutes.filter((c) => !c.termine && FAMILLES[b.dataset.f](c.tech)).length;
-      b.textContent = { tous: "Tous", mp: "Micropieux", px: "Pieux" }[b.dataset.f] + ` · ${n}`;
+      const n = toutes.filter((c) => !c.termine && dansEtat(c, filtreEtat) && FAMILLES[b.dataset.f](c.tech)).length;
+      b.textContent = `${LIB_FAMILLE[b.dataset.f]} · ${n}`;
       b.classList.toggle("on", b.dataset.f === filtreFamille);
     });
+    // « Afficher les terminés » n'a de sens que dans « Tous »
+    $("afficherTermines").closest("label").hidden = filtreEtat !== "tous";
   }
 
   function barre(n, total, label, enRetard) {
@@ -1231,7 +1270,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const parts = [];
     const deux = aMpx(c.tech) && aPieux(c.tech);
     if (aMpx(c.tech) && filtreFamille !== "px") parts.push(barre(c.mpx || 0, c.prevuMpx, deux ? "Mpx" : "", false));
-    if (aPieux(c.tech) && filtreFamille !== "mp") {
+    if (aPieux(c.tech) && filtreFamille !== "mp" && filtreFamille !== "bt") {
       parts.push(`<div class="sv-prog"><div class="n"><span>${deux ? "<em>Pieux</em>" : ""}<span class="sv-avenir">rapport pieux à venir${c.pieuxPrevus ? ` · ${c.pieuxPrevus} prévus` : ""}</span></span></div></div>`);
     }
     return parts.join("");
@@ -1251,7 +1290,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!c.dernier) return `<td class="c-last sv-last">Aucun rapport</td>`;
     const e = c.ecartJours;
     const txt = e <= 0 ? "Aujourd'hui" : e === 1 ? "Hier" : `Il y a ${e} j`;
-    const warn = !c.termine && e >= 3;
+    const warn = c.sansRapport;
     return `<td class="c-last sv-last${warn ? " warn" : ""}">${txt}<small>${fmtCourt(c.dernier)}</small></td>`;
   }
 
@@ -1292,7 +1331,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const nbTerminesMasques = toutes.filter((c) => c.termine && FAMILLES[filtreFamille](c.tech)).length;
     $("chantiersCompteur").textContent = `${lignes.length} chantier${lignes.length > 1 ? "s" : ""} affiché${lignes.length > 1 ? "s" : ""}`
-      + (!$("afficherTermines").checked && nbTerminesMasques ? ` · ${nbTerminesMasques} terminé${nbTerminesMasques > 1 ? "s" : ""} masqué${nbTerminesMasques > 1 ? "s" : ""}` : "");
+      + (filtreEtat === "tous" && !$("afficherTermines").checked && nbTerminesMasques ? ` · ${nbTerminesMasques} terminé${nbTerminesMasques > 1 ? "s" : ""} masqué${nbTerminesMasques > 1 ? "s" : ""}` : "");
 
     if (lignes.length === 0) {
       tbody.innerHTML = "";
@@ -1307,7 +1346,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const statut = c.statut
         ? `<span class="sv-st ${escapeHtmlSE(c.statut)}"><i></i>${escapeHtmlSE(c.statut.charAt(0) + c.statut.slice(1).toLowerCase())}</span>`
         : `<span class="sv-st"><i></i>—</span>`;
-      const tagFin = c.termine ? `<span class="sv-tag">✓ TERMINÉ${c.dateFin ? " " + escapeHtmlSE(c.dateFin) : ""}</span>` : "";
+      const tagFin = c.termine ? `<span class="sv-tag">✓ TERMINÉ${c.dateFin ? " " + escapeHtmlSE(c.dateFin) : ""}</span>`
+        : c.sansRapport ? `<span class="sv-tag sv-tag-alerte" title="Rapport oublié, ou chantier fini à marquer terminé">⚠ Pas de rapport depuis ${c.ouvresSansRapport} j ouvrés</span>` : "";
       return `<tr class="${c.enRetard ? "late" : ""}${c.termine ? " done" : ""}" data-id="${escapeHtmlSE(c.id)}" data-name="${escapeHtmlSE(c.nomComplet)}">
         <td class="c-nom"><span class="sv-code">${escapeHtmlSE(c.code)}</span><span class="sv-nom">${escapeHtmlSE(c.nom)}</span>${tagFin}<div class="sv-badges">${badges}</div></td>
         <td class="c-ctx sv-ctx" title="${escapeHtmlSE(c.ctx || "")}">${c.ctx ? escapeHtmlSE(nomCourt(c.ctx)) : `<span class="non">à attribuer</span>`}</td>
@@ -1551,6 +1591,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   document.querySelectorAll("#typeFilterChips button").forEach((b) => b.addEventListener("click", () => { filtreFamille = b.dataset.f; afficherVueEnsemble(); }));
+  document.querySelectorAll("#etatFilterChips button").forEach((b) => b.addEventListener("click", () => { filtreEtat = b.dataset.e; afficherVueEnsemble(); }));
   $("afficherTermines").addEventListener("change", afficherVueEnsemble);
   $("rechercheChantier").addEventListener("input", (e) => { filtreRecherche = e.target.value; afficherVueEnsemble(); });
   $("refreshVueEnsembleBtn").addEventListener("click", () => {

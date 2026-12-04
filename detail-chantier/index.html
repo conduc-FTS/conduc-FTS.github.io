@@ -24,6 +24,21 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .srv-band .t { flex: 1; min-width: 0; } .srv-band small { display: block; color: var(--text-sub); font-size: .76rem; overflow-wrap: anywhere; }
 .dt-meta { display: flex; gap: 8px 26px; flex-wrap: wrap; font-size: 0.84rem; color: var(--text-sub); margin-bottom: 16px; align-items: center; }
 .dt-meta b { color: var(--text-main); }
+/* Bandeau du chantier (04/12/2026) : retour seul sur sa ligne, nom en grand avec les boutons
+   à sa hauteur, infos en dessous, onglets en vrais boutons ; le tout reste en haut au défilement. */
+.sv-top.dc-top { flex-wrap: wrap; align-items: flex-end; row-gap: 0; padding-top: 12px; padding-bottom: 0; }
+.dc-top .sv-crumb { margin-bottom: 10px; }
+.dc-top .sv-crumb a:first-child { margin: 0; }
+.dc-top h1 { font-size: 1.5rem; font-weight: 900; line-height: 1.2; }
+.dc-top h1 .code { font-size: 0.98rem; }
+.dc-top .sv-actions { padding-bottom: 2px; }
+.dc-top .dt-meta { flex-basis: 100%; margin: 8px 0 12px; }
+.dc-top .sv-tabs { flex-basis: 100%; border-bottom: none; margin: 0; padding: 0 0 12px; gap: 6px; overflow: visible; flex-wrap: wrap; }
+.dc-top .sv-tabs button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: #fff; border-radius: 10px; padding: 9px 16px; margin: 0; font-size: 0.92rem; color: var(--text-main); }
+.dc-top .sv-tabs button:hover:not(.on) { background: #FAFAFB; border-color: #C9CCD3; }
+.dc-top .sv-tabs button.on { background: var(--fts-yellow); border-color: var(--fts-yellow); color: var(--anthracite); }
+.dc-top .sv-tabs button .n { margin-left: 0; }
+.dc-top .sv-tabs button.on .n { background: rgba(0,0,0,0.12); }
 .sv-kpis.dt { --nk: 6; }
 .sv-kpi .v small { font-size: 0.85rem; color: var(--text-sub); font-weight: 700; }
 .sv-kpi.warn { border-color: #F3D9A4; background: #FFFCF3; }
@@ -124,10 +139,10 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
   <div class="sv-kpis dt" id="dcKpis"></div>
 
   <div class="sv-tabs" id="dcTabs">
-    <button type="button" class="on" data-t="Synthese">Synthèse</button>
-    <button type="button" data-t="Rapports">Rapports journaliers <span class="n" id="nRapports">0</span></button>
-    <button type="button" data-t="Materiel">Matériel</button>
-    <button type="button" data-t="Pannes">Pannes &amp; arrêts <span class="n" id="nPannes">0</span></button>
+    <button type="button" class="on" data-t="Synthese">📊 Synthèse</button>
+    <button type="button" data-t="Rapports">📝 Rapports journaliers <span class="n" id="nRapports">0</span></button>
+    <button type="button" data-t="Materiel">🔧 Matériel</button>
+    <button type="button" data-t="Pannes">⚠️ Pannes &amp; arrêts <span class="n" id="nPannes">0</span></button>
   </div>
   <p class="sv-status" id="dcStatus">Chargement…</p>
 
@@ -243,6 +258,14 @@ document.addEventListener("DOMContentLoaded", () => {
     ],
     onSession: (c) => { if (c) charger(); else if (!donnees) $("dcStatus").textContent = "Connecte-toi pour afficher le chantier."; },
   });
+
+  // Bandeau (04/12/2026) : sur ordinateur, les infos du chantier et les onglets passent dans la
+  // barre du haut, qui reste visible au défilement. Sur téléphone la barre du haut est masquée
+  // et la fiche est en lecture seule : on ne touche à rien.
+  if (window.matchMedia("(min-width: 761px)").matches) {
+    const top = document.querySelector(".sv-top");
+    if (top) { top.classList.add("dc-top"); top.append($("dcMeta"), $("dcTabs")); }
+  }
 
   // Menu « ⋯ » : Fiche de préparation, Dossier Drive
   (() => {
@@ -428,6 +451,7 @@ document.addEventListener("DOMContentLoaded", () => {
     $("dcMeta").innerHTML = [
       lieu ? `<span>📍 <b>${esc(lieu)}</b></span>` : `<span>📍 <i>adresse non renseignée</i></span>`,
       c.chefDernier ? `<span>👷 Chef : <b>${esc(c.chefDernier)}</b></span>` : "",
+      m.conducteur ? `<span>🧑‍💼 Ctx : <b>${esc(m.conducteur)}</b></span>` : "",
       c.premier ? `<span>🗓️ Démarrage : <b>${c.premier.toLocaleDateString("fr-FR")}</b> · dernier rapport <b>${rel}</b></span>` : `<span>🗓️ Aucun rapport pour l'instant</span>`,
       derniereMachine ? `<span>🔩 Foreuse : <b>${esc(derniereMachine.nom)}</b> <span class="sv-st ${esc((derniereMachine.statut || "").toUpperCase())}"><i></i>${esc(derniereMachine.statut || "")}</span></span>` : "",
     ].filter(Boolean).join("");

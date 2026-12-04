@@ -1,5 +1,5 @@
 /**
- * documents-bureau.js — écran « Documents » de la Supervision (encadrement).
+ * documents-bureau.js — écran « Rapports & registres » (ex-« Documents ») de la Supervision (encadrement).
  *
  * Onglets :
  *  - Rapports par chef : compteur par chef et par mois, lu dans le dossier
@@ -327,7 +327,7 @@ const FTSDocsBureau = (() => {
     if (!(window.FTSAuth && FTSAuth.isSignedIn())) {
       racine.innerHTML = '<div class="se-panel"><div class="dx-vide">Connexion Google en attente…</div></div>';
       for (let i = 0; i < 60 && !(window.FTSAuth && FTSAuth.isSignedIn()); i++) await new Promise((ok) => setTimeout(ok, 500));
-      if (!FTSAuth.isSignedIn()) { racine.innerHTML = '<div class="se-panel"><div class="dx-vide">Connecte-toi (bouton « Se connecter avec Google » en haut de la page), puis reviens sur « Documents ».</div></div>'; return; }
+      if (!FTSAuth.isSignedIn()) { racine.innerHTML = '<div class="se-panel"><div class="dx-vide">Connecte-toi (bouton « Se connecter avec Google » en haut de la page), puis reviens sur « Rapports & registres ».</div></div>'; return; }
     }
     if (window.FTSPersonnel) await FTSPersonnel.charger({ rapide: true }).catch(() => {});
     return rendre();

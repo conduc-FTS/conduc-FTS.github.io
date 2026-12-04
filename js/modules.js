@@ -26,7 +26,7 @@ const FTSModules = (() => {
     { id: "preparation", lib: "Préparation" },
     { id: "resultats", lib: "Résultats" },
     { id: "archives", lib: "Archives" },
-    { id: "documents", lib: "Documents" },
+    { id: "documents", lib: "Rapports & registres" },
     { id: "ouverture", lib: "Ouverture de chantier" },
     { id: "pointMat", lib: "Pointage matériel" },
     { id: "pointPers", lib: "Pointage personnel" },

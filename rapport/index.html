@@ -974,6 +974,8 @@ document.addEventListener('DOMContentLoaded', () => {
     choisirActiviteAuto();
   });
   majNomChefSignature();
+  // Date ou atelier changés : le matériel repris suit (lignes pas encore pointées)
+  ['date', 'atelierNum'].forEach((id) => document.getElementById(id).addEventListener('change', () => { if (!kitFige) appliquerKitChef(); }));
   initChoixMachine();
   // Après FTSAuth.init() (plus bas) : sinon la session Google n'est pas encore
   // restaurée et le parc / le personnel venaient toujours de la copie locale.
@@ -1139,6 +1141,7 @@ async function chargerParcPuisKit() {
   document.getElementById('dl_location').innerHTML = FTSParc.location().map((l) => `<option value="${echapperHtml(l)}">`).join('');
   // Brouillon repris : le matériel du brouillon fait foi (le kit n'est pas réappliqué)
   if (!kitFige) appliquerKitChef();
+  chargerMaterielPrecedentEnLigne();
 }
 
 // Base Personnel FTS : noms proposés dans le rapport, liste des chefs, et
@@ -1183,6 +1186,10 @@ function appliquerKitChef() {
   document.querySelectorAll('#matRows .rj-line').forEach((l) => {
     if (l.dataset.auto === '1' && !l.dataset.statut) l.remove();
   });
+  // Un rapport a déjà été fait sur ce chantier : on repart de son matériel
+  // (locations comprises), le kit attitré ne sert que pour le 1er rapport.
+  const prec = materielPrecedent();
+  if (prec) { appliquerMaterielPrecedent(prec); return; }
   const kit = FTSParc.kitDuChef(chef);
   const presents = new Set(getMateriel().map((m) => m.numero).filter(Boolean));
   let ajoutes = 0;
@@ -1197,6 +1204,86 @@ function appliquerKitChef() {
   } else {
     info.hidden = true;
   }
+  majCompteurs();
+}
+
+// ── Matériel du dernier rapport du chantier (04/12/2026) ─────────
+// Le matériel change rarement d'un jour à l'autre : un nouveau rapport
+// reprend les machines du dernier rapport du même chantier et du même
+// atelier (n° 1, 2, 3 : le matériel reste sur le chantier même si le chef
+// change). Les statuts ne sont PAS repris : le chef pointe chaque machine.
+// Source : copie gardée sur la tablette à chaque rapport validé (hors
+// ligne), complétée par l'onglet Materiel du suivi quand il y a du réseau
+// (rapport fait sur une autre tablette).
+const cleMatPrec = (id) => 'fts_rj_mat_' + id;
+function numAtelier() { return String(parseInt(document.getElementById('atelierNum').value, 10) || 1); }
+
+function materielPrecedent() {
+  const actif = chantierActifTablette();
+  const date = document.getElementById('date').value;
+  if (!actif || !date) return null;
+  const stock = lireJSONLocal(cleMatPrec(actif.id)) || {};
+  const liste = (stock[numAtelier()] || []).filter((r) => r.date < date && r.machines && r.machines.length);
+  return liste.length ? liste[liste.length - 1] : null;
+}
+
+// Range un rapport dans la copie de la tablette (5 derniers par atelier)
+function memoriserMateriel(chantierId, atelier, rapport) {
+  if (!chantierId || !rapport.date || !rapport.machines.length) return;
+  const stock = lireJSONLocal(cleMatPrec(chantierId)) || {};
+  const liste = (stock[atelier] || []).filter((r) => r.date !== rapport.date);
+  liste.push(rapport);
+  liste.sort((a, b) => a.date.localeCompare(b.date));
+  stock[atelier] = liste.slice(-5);
+  ecrireJSONLocal(cleMatPrec(chantierId), stock);
+}
+
+function memoriserMaterielRapport() {
+  const actif = chantierActifTablette();
+  if (!actif) return;
+  memoriserMateriel(actif.id, numAtelier(), {
+    date: document.getElementById('date').value,
+    chef: document.getElementById('nomChef').value.trim().toUpperCase(),
+    machines: getMateriel().map((m) => ({ numero: m.numero, nom: m.nom, type: m.type })),
+  });
+}
+
+// Avec du réseau : derniers rapports du chantier lus dans l'onglet Materiel
+async function chargerMaterielPrecedentEnLigne() {
+  const actif = chantierActifTablette();
+  if (!actif || !navigator.onLine || !(window.FTSAuth && FTSAuth.isSignedIn()) || !FTSSheets.lireMaterielSansCreer) return;
+  try {
+    const lignes = await FTSSheets.lireMaterielSansCreer(actif.id, actif.name);
+    if (!lignes) return;
+    const avant = JSON.stringify(materielPrecedent());
+    const parRapport = {};
+    lignes.forEach((l) => {
+      const m = String(l.date || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (!m || !l.nom) return;
+      const iso = `${m[3]}-${m[2]}-${m[1]}`;
+      const at = (String(l.atelier || '').match(/#(\d+)\s*$/) || [, '1'])[1];
+      const k = at + '|' + iso;
+      if (!parRapport[k]) parRapport[k] = { at, date: iso, chef: String(l.atelier || '').replace(/\s*#\d+\s*$/, '').toUpperCase(), machines: [] };
+      if (!parRapport[k].machines.some((x) => (x.numero || x.nom) === (l.numero || l.nom))) {
+        parRapport[k].machines.push({ numero: l.numero || '', nom: String(l.nom).toUpperCase(), type: l.ftsLoc === 'LOC' ? 'LOC' : 'FTS' });
+      }
+    });
+    Object.values(parRapport).forEach((r) => memoriserMateriel(actif.id, r.at, { date: r.date, chef: r.chef, machines: r.machines }));
+    if (!kitFige && JSON.stringify(materielPrecedent()) !== avant) appliquerKitChef();
+  } catch (e) { console.warn('Matériel des rapports précédents non lu (copie de la tablette utilisée) :', e); }
+}
+
+function appliquerMaterielPrecedent(prec) {
+  const presents = new Set(getMateriel().map((m) => m.numero || m.nom));
+  prec.machines.forEach((m) => {
+    if (presents.has(m.numero || m.nom)) return;
+    ajouterMachine({ numero: m.numero, nom: m.nom, type: m.type, auto: true });
+  });
+  const d = new Date(prec.date + 'T12:00:00');
+  const jour = d.toLocaleDateString('fr-FR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+  const info = document.getElementById('kitInfo');
+  info.hidden = false;
+  info.innerHTML = `📋 <b>Matériel du dernier rapport (${echapperHtml(jour)}${prec.chef ? ' · ' + echapperHtml(prec.chef) : ''})</b> repris automatiquement : mets le statut de chaque machine et retire ce qui n'est plus sur le chantier.`;
   majCompteurs();
 }
 
@@ -2520,6 +2607,8 @@ async function confirmerEnvoi() {
     const pdfBlob = await genererPDF();
     // 1) Le rapport est d'abord rangé sur la tablette : il ne peut plus se perdre
     const item = await FTSBoiteEnvoi.ajouter(preparerEnvoi(pdfBlob));
+    // Matériel gardé sur la tablette pour le prochain rapport du chantier
+    memoriserMaterielRapport();
     // Le rapport est dans la boîte d'envoi : le brouillon n'a plus lieu d'être
     clearTimeout(minuterieBrouillon); minuterieBrouillon = null;
     supprimerBrouillon(cleBrouillon());

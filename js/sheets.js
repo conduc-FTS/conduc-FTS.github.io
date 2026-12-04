@@ -482,6 +482,27 @@ const FTSSheets = (() => {
    * volume et les reforages d'un pieu foré un autre jour (antériorité).
    * @returns {Promise<Array<{date, rep, vol, r, lg, phi, atelier}>>} [] si l'onglet n'existe pas encore
    */
+  /**
+   * Lignes de l'onglet Materiel (rapport journalier : reprise du matériel
+   * du dernier rapport). Ne crée JAMAIS le classeur : null s'il n'existe pas.
+   */
+  async function lireMaterielSansCreer(chantierFolderId, chantierName) {
+    const nomClasseur = `Suivi ${chantierName}`;
+    const q = encodeURIComponent(
+      `name = '${nomClasseur.replace(/'/g, "\\'")}' and mimeType = 'application/vnd.google-apps.spreadsheet' and '${chantierFolderId}' in parents and trashed = false`
+    );
+    const resFind = await fetchAvecRetry(`${DRIVE_API_BASE}/files?q=${q}&fields=files(id)&spaces=drive`, { headers: authHeader() });
+    if (!resFind.ok) throw new Error(`Erreur recherche classeur suivi : ${resFind.status}`);
+    const f = ((await resFind.json()).files || [])[0];
+    if (!f) return null;
+    const res = await fetchAvecRetry(`${API_BASE}/${f.id}/values/${encodeURIComponent(ONGLET_MATERIEL)}!A2:F`, { headers: authHeader() });
+    if (!res.ok) throw new Error(`Erreur lecture Sheets : ${res.status}`);
+    const txt = (v) => String(v == null ? "" : v).replace(/^'/, "").trim();
+    return ((await res.json()).values || []).map((l) => ({
+      date: txt(l[0]), nom: txt(l[1]), statut: txt(l[2]), ftsLoc: txt(l[3]).toUpperCase(), numero: txt(l[4]), atelier: txt(l[5]),
+    }));
+  }
+
   async function lirePassagesPx(chantierFolderId, chantierName) {
     const spreadsheetId = await getOuCreerClasseurSuivi(chantierFolderId, chantierName);
     const res = await fetchAvecRetry(`${API_BASE}/${spreadsheetId}/values/${encodeURIComponent(ONGLET_PX)}!A2:M`, { headers: authHeader() });
@@ -1307,7 +1328,7 @@ const FTSSheets = (() => {
     avancementChantier,
     getOuCreerClasseurSuivi,
     enregistrerDonneesRapport,
-    lirePassagesPx,
+    lirePassagesPx, lireMaterielSansCreer,
     lireSuiviComplet,
     lireSuiviDetail,
     resumeChantier,

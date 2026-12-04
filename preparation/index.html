@@ -3397,7 +3397,35 @@ document.addEventListener("DOMContentLoaded", () => {
       code, nom, adresse: inf.adresse, commune: inf.commune, equipe: prep.equipe.chef,
       conducteur: inf.conducteur, telConducteur: cond && cond.telephone ? cond.telephone : "", logoSrc: "../assets/logo-fts.png",
       activite: estBattu() ? "BATTAGE" : estPieux() ? "PIEUX" : "MICROPIEUX",
+      pieux: estPieux() ? donneesGardePieux() : null,
     });
+  }
+  /** Page de garde PIEUX (04/12/2026, maquette-page-garde-pieux.html) : ce que l'appli sait déjà */
+  function donneesGardePieux() {
+    const inf = prep.infos, ov = meta.ouverture || {}, it = ov.intervenants || {};
+    const g = prep.plan && FTSPlanAcces.lireGps(prep.plan.gps);
+    const pieux = ndcPx();
+    const lignes = P.diametresNdcPieux(pieux).map((x) => ({ nb: x.nb, d: x.d, lgMax: x.lgMax,
+      fer: [...new Set(pieux.filter((p) => nombre(p.phi) === x.d).map((p) => String(p.fer || "").trim()).filter(Boolean))].join(" · ") }));
+    const s = FTSNdcPieux.resumer(pieux);
+    // Date de fin : démarrage + durée en jours ouvrés (semaines → × 5), sinon celle de l'ouverture
+    let fin = "";
+    const n = Math.round(nombre(inf.duree) || 0) * (/SEMAINE/.test(inf.dureeUnite || "") ? 5 : 1);
+    if (inf.dateConnue && inf.date && n > 0) {
+      const d = new Date(inf.date + "T00:00:00"); let k = 1;
+      while (k < n) { d.setDate(d.getDate() + 1); if (d.getDay() % 6) k++; }
+      fin = d.toLocaleDateString("fr-FR");
+    } else if (ov.dateFin) fin = ov.dateFin;
+    return {
+      moa: (it.moa && it.moa.soc) || "", client: ov.client || (it.client && it.client.soc) || "",
+      atelier: prep.materiel.foreuse, gps: g ? FTSPlanAcces.texteGps(g) : "",
+      demarrage: inf.dateConnue && inf.date ? dateFr(inf.date) : "", delais: inf.duree === "" || inf.duree == null ? "" : `${typeof inf.duree === "number" ? fr(inf.duree) : inf.duree} ${inf.dureeUnite}`,
+      dateFin: fin, lignes, betonTheo: pieux.length ? s.volume : 0,
+      total: pieux.length ? `Total ${s.nb} pieux${s.cr ? ` · ${s.cr} en contrôle renforcé` : ""}${px.ndc && px.ndc.indice ? ` · NDC ind ${px.ndc.indice}` : ""}` : "",
+      // Arase : d'après le recépage coché à l'ouverture de chantier (sinon au stylo)
+      arase: ov.prevu && typeof ov.prevu.recepage === "boolean" ? ov.prevu.recepage : null,
+      observations: prep.remarques.divers || "",
+    };
   }
   const nomDossier = () => `${P.nomFichier(code)}_Dossier-papier.pdf`;
   async function majPageGarde() {

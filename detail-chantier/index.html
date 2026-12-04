@@ -559,11 +559,26 @@ document.addEventListener("DOMContentLoaded", () => {
     $("marcheBody").innerHTML = lignes.join("");
   }
 
+  /**
+   * Rythme pour la projection (04/12/2026) : moyenne des 3 derniers jours de rapport, sans le
+   * premier jour (installation, peu de production) dès qu'il y a 2 jours ou plus. La cadence
+   * moyenne affichée en haut reste calculée sur tout le chantier.
+   * Si ces derniers jours n'ont rien produit (panne…), on reprend la moyenne du chantier.
+   * @returns {{ v:number, recent:boolean }}
+   */
+  function rythmeProjection(c) {
+    const moyenne = c.jours ? c.realise / c.jours : 0;
+    if (!c.serie || c.serie.length < 2) return { v: moyenne, recent: false };
+    const parJour = c.serie.map((v, i) => v - (i ? c.serie[i - 1] : 0)).slice(1).slice(-3);
+    const v = parJour.reduce((t, x) => t + x, 0) / parJour.length;
+    return v > 0 ? { v, recent: true, n: parJour.length } : { v: moyenne, recent: false };
+  }
+
   function afficherGraphique(c) {
     // Y1 laisse 2 lignes d'étiquettes au-dessus du tracé (« fin prévue », « estimée ») : elles ne croisent plus la courbe
     const W = 640, H = 210, X0 = 40, X1 = 625, Y0 = 182, Y1 = 38;
     if (!c.jours) { $("dcChart").innerHTML = `<div class="sv-empty" style="padding:30px 10px">Le graphique apparaîtra après le premier rapport journalier.</div>`; return; }
-    const cadence = c.realise / c.jours;
+    const rythme = rythmeProjection(c), cadence = rythme.v;
     const reste = Math.max(0, c.totalPrevu - c.realise);
     const joursEstimes = c.totalPrevu && cadence > 0 ? c.jours + Math.ceil(reste / cadence) : c.jours;
     const nJ = Math.max(c.jours, c.totalJours || 0, joursEstimes, 2);
@@ -586,7 +601,7 @@ document.addEventListener("DOMContentLoaded", () => {
     svg += `<polyline fill="none" stroke="#FDCA01" stroke-width="3" points="${c.jours === 1 ? `${x(1) - 1},${y(c.serie[0])} ` : ""}${pts}"/>`;
     svg += `<circle cx="${x(c.jours)}" cy="${y(c.realise)}" r="5" fill="#FDCA01" stroke="#fff" stroke-width="2"/><text x="${x(c.jours) - 10}" y="${Math.max(Y1 + 4, y(c.realise) - 10)}" font-size="12" font-weight="700" fill="#1F2328" text-anchor="end" stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${fmt(c.realise)} ${c.unite}</text>`;
     svg += `</svg>`;
-    $("dcChart").innerHTML = svg + `<div class="dt-legend"><span><i style="background:#FDCA01"></i>Réalisé</span>${c.totalPrevu && c.totalJours ? `<span><i style="background:#C5C9D0"></i>Objectif (${fmt(c.totalPrevu)} ${c.unite} en ${c.totalJours} j)</span>` : ""}${c.totalPrevu && reste > 0 ? `<span><i style="background:#FDCA01;opacity:.55"></i>Projection au rythme actuel</span>` : ""}</div>`;
+    $("dcChart").innerHTML = svg + `<div class="dt-legend"><span><i style="background:#FDCA01"></i>Réalisé</span>${c.totalPrevu && c.totalJours ? `<span><i style="background:#C5C9D0"></i>Objectif (${fmt(c.totalPrevu)} ${c.unite} en ${c.totalJours} j)</span>` : ""}${c.totalPrevu && reste > 0 ? `<span><i style="background:#FDCA01;opacity:.55"></i>Projection au rythme ${rythme.recent ? `${rythme.n > 1 ? "des " + rythme.n + " derniers jours" : "du dernier jour"} (${fmt(cadence, 1)} ${c.unite}/j, hors 1er jour)` : "moyen"}</span>` : ""}</div>`;
     $("chartSub").textContent = `${c.unite} cumulés, réalisé et objectif`;
   }
 
@@ -597,19 +612,22 @@ document.addEventListener("DOMContentLoaded", () => {
       $("dcAnalyse").innerHTML = `<div class="dt-pt"><span class="i b">ℹ️</span><div>Pas encore de rapport journalier : l'analyse apparaîtra au premier rapport.</div></div>`;
       return;
     }
-    // 1. Rythme et fin estimée
+    // 1. Rythme et fin estimée (projection au rythme des derniers jours, hors 1er jour)
     const cadence = c.realise / c.jours;
+    const rythme = rythmeProjection(c);
     if (c.totalPrevu && c.totalJours) {
       const objectif = c.totalPrevu / c.totalJours;
       const reste = Math.max(0, c.totalPrevu - c.realise);
       if (reste === 0) pt("ok", "✅", `<b>Objectif atteint :</b> ${fmt(c.realise)} ${c.unite} réalisés sur ${fmt(c.totalPrevu)} prévus, en ${c.jours} jour${c.jours > 1 ? "s" : ""}.`);
       else if (cadence <= 0) pt("w", "⏱️", `<b>Aucune production enregistrée</b> sur ${c.jours} jour${c.jours > 1 ? "s" : ""} de rapport.`);
       else {
-        const jr = Math.ceil(reste / cadence), fin = c.jours + jr;
+        const r = rythme.v;
+        const jr = Math.ceil(reste / r), fin = c.jours + jr;
         const ecart = fin - c.totalJours;
         const cls = ecart > 0 ? (ecart > 2 ? "r" : "w") : "ok";
-        const titre = ecart > 0 ? (cadence < objectif ? "Retard sur l'objectif." : "Délai dépassé.") : "Dans les temps.";
-        pt(cls, "⏱️", `<b>${titre}</b> ${fmt(cadence, 1)} ${c.unite}/j au lieu de ${fmt(objectif, 1)}. Au rythme actuel, il reste ${fmt(reste)} ${c.unite}, soit environ <b>${jr} jour${jr > 1 ? "s" : ""}</b> : fin estimée au jour ${fin} sur ${c.totalJours} prévus.`);
+        const titre = ecart > 0 ? (r < objectif ? "Retard sur l'objectif." : "Délai dépassé.") : "Dans les temps.";
+        const quand = rythme.recent ? (rythme.n > 1 ? `ces ${rythme.n} derniers jours` : "le dernier jour") + " (hors 1er jour d'installation)" : "en moyenne";
+        pt(cls, "⏱️", `<b>${titre}</b> ${fmt(r, 1)} ${c.unite}/j ${quand} au lieu de ${fmt(objectif, 1)}${rythme.recent ? ` · ${fmt(cadence, 1)} ${c.unite}/j depuis le début` : ""}. À ce rythme, il reste ${fmt(reste)} ${c.unite}, soit environ <b>${jr} jour${jr > 1 ? "s" : ""}</b> : fin estimée au jour ${fin} sur ${c.totalJours} prévus.`);
       }
     } else {
       pt("b", "⏱️", `<b>Cadence :</b> ${fmt(cadence, 1)} ${c.unite}/j sur ${c.jours} jour${c.jours > 1 ? "s" : ""}. Renseigne le nombre prévu et la durée pour avoir une fin estimée.`);

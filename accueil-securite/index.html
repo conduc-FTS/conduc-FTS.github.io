@@ -42,6 +42,16 @@ input:focus,textarea:focus{border-bottom-color:var(--jaune);}
 .check-item input[type=checkbox]{display:none;}
 .check-box{width:32px;height:32px;border:2px solid var(--bord);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;color:transparent;background:#fff;transition:all .15s;}
 .check-item input:checked+.check-box{background:#fff;border-color:#1A1A1A;border-width:2.5px;color:#1A1A1A;}
+/* Bouton S.O. (sans objet) sur les postes facultatifs */
+.so-item{display:flex;align-items:center;cursor:pointer;flex-shrink:0;-webkit-tap-highlight-color:transparent;user-select:none;}
+.so-item input[type=checkbox]{display:none;}
+.so-btn{height:32px;padding:0 10px;border:2px solid var(--bord);border-radius:4px;background:#fff;color:#888;font-size:12px;font-weight:800;display:flex;align-items:center;transition:all .15s;}
+.so-item input:checked+.so-btn{background:var(--anth);border-color:var(--anth);color:#fff;}
+.section-item.est-so .section-titre{color:#999;}
+.section-item.est-so .section-num{background:#DDD;color:#888;}
+.section-item.est-so .check-box{opacity:.35;}
+.tag-so{display:none;font-size:11px;font-weight:600;color:#888;margin-top:2px;}
+.section-item.est-so .tag-so{display:block;}
 .section-arrow{color:#999;font-size:11px;flex-shrink:0;transition:transform .2s;}
 .section-arrow.open{transform:rotate(180deg);}
 .section-body{display:none;padding:0 14px 14px 52px;background:#FAFAFA;}
@@ -174,7 +184,11 @@ input:focus,textarea:focus{border-bottom-color:var(--jaune);}
   <div class="section-item">
     <div class="section-header" onclick="toggleSection(3)">
       <div class="section-num">03</div>
-      <div class="section-titre">Protections collectives</div>
+      <div class="section-titre">Protections collectives<span class="tag-so">Sans objet sur ce chantier</span></div>
+      <label class="so-item" onclick="event.stopPropagation()" title="Sans objet sur ce chantier">
+        <input type="checkbox" id="so_3">
+        <span class="so-btn">S.O.</span>
+      </label>
       <div class="section-check-wrap">
         <label class="check-item" onclick="event.stopPropagation()">
           <input type="checkbox" id="sec_3">
@@ -214,7 +228,11 @@ input:focus,textarea:focus{border-bottom-color:var(--jaune);}
   <div class="section-item">
     <div class="section-header" onclick="toggleSection(5)">
       <div class="section-num">05</div>
-      <div class="section-titre">Réseaux</div>
+      <div class="section-titre">Réseaux<span class="tag-so">Sans objet sur ce chantier</span></div>
+      <label class="so-item" onclick="event.stopPropagation()" title="Sans objet sur ce chantier">
+        <input type="checkbox" id="so_5">
+        <span class="so-btn">S.O.</span>
+      </label>
       <div class="section-check-wrap">
         <label class="check-item" onclick="event.stopPropagation()">
           <input type="checkbox" id="sec_5">
@@ -250,7 +268,11 @@ input:focus,textarea:focus{border-bottom-color:var(--jaune);}
   <div class="section-item">
     <div class="section-header" onclick="toggleSection(7)">
       <div class="section-num">07</div>
-      <div class="section-titre">Soudure et Chalumeau</div>
+      <div class="section-titre">Soudure et Chalumeau<span class="tag-so">Sans objet sur ce chantier</span></div>
+      <label class="so-item" onclick="event.stopPropagation()" title="Sans objet sur ce chantier">
+        <input type="checkbox" id="so_7">
+        <span class="so-btn">S.O.</span>
+      </label>
       <div class="section-check-wrap">
         <label class="check-item" onclick="event.stopPropagation()">
           <input type="checkbox" id="sec_7">
@@ -268,7 +290,11 @@ input:focus,textarea:focus{border-bottom-color:var(--jaune);}
   <div class="section-item">
     <div class="section-header" onclick="toggleSection(8)">
       <div class="section-num">08</div>
-      <div class="section-titre">Travaux en fouille</div>
+      <div class="section-titre">Travaux en fouille<span class="tag-so">Sans objet sur ce chantier</span></div>
+      <label class="so-item" onclick="event.stopPropagation()" title="Sans objet sur ce chantier">
+        <input type="checkbox" id="so_8">
+        <span class="so-btn">S.O.</span>
+      </label>
       <div class="section-check-wrap">
         <label class="check-item" onclick="event.stopPropagation()">
           <input type="checkbox" id="sec_8">
@@ -402,7 +428,11 @@ input:focus,textarea:focus{border-bottom-color:var(--jaune);}
   <div class="section-item">
     <div class="section-header" onclick="toggleSection(15)">
       <div class="section-num">15</div>
-      <div class="section-titre">Autres risques particuliers / Consignes particulières</div>
+      <div class="section-titre">Autres risques particuliers / Consignes particulières<span class="tag-so">Sans objet sur ce chantier</span></div>
+      <label class="so-item" onclick="event.stopPropagation()" title="Sans objet sur ce chantier">
+        <input type="checkbox" id="so_15">
+        <span class="so-btn">S.O.</span>
+      </label>
       <div class="section-check-wrap">
         <label class="check-item" onclick="event.stopPropagation()">
           <input type="checkbox" id="sec_15">
@@ -627,7 +657,7 @@ input:focus,textarea:focus{border-bottom-color:var(--jaune);}
     </div>
     <p style="font-size:13px;color:#555;line-height:1.6;margin-bottom:14px">
       Veuillez valider les <strong style="color:#C0392B;font-size:15px" id="erreurRestants">0</strong> points de sécurité restants avant d'enregistrer.<br><br>
-      Chaque consigne doit être donnée et vérifiée avant de pouvoir signer et enregistrer la fiche.
+      Chaque consigne doit être donnée et vérifiée avant de pouvoir signer et enregistrer la fiche. Si un point ne concerne pas ce chantier, appuie sur « S.O. » (sans objet) quand le bouton existe.
     </p>
     <div style="display:flex;align-items:center;gap:10px;background:#FFF5F5;padding:10px 14px;border-radius:6px;border:1px solid #FFCDD2;margin-bottom:18px">
       <div style="flex:1;height:8px;background:#FFCDD2;border-radius:4px;overflow:hidden">
@@ -693,7 +723,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Init checkboxes progress
   document.querySelectorAll('input[type=checkbox]').forEach(cb => {
-    cb.addEventListener('change', updateProgress);
+    cb.addEventListener('change', () => {
+      // Une ligne est soit cochée, soit « sans objet », jamais les deux
+      const m = cb.id.match(/^(sec|so)_(\d+)$/);
+      if (m && cb.checked) {
+        const autre = document.getElementById((m[1] === 'sec' ? 'so_' : 'sec_') + m[2]);
+        if (autre) autre.checked = false;
+      }
+      updateProgress();
+    });
   });
 
   // Init signature pads
@@ -837,15 +875,24 @@ function toggleSection(n) {
   arrow.classList.toggle('open');
 }
 
+// Un point est « fait » s'il est coché ou marqué sans objet (S.O.)
+function etatPoints() {
+  let done = 0, so = 0;
+  for (let i = 1; i <= 15; i++) {
+    const estSo = !!document.getElementById('so_' + i)?.checked;
+    if (estSo) so++;
+    if (estSo || document.getElementById('sec_' + i)?.checked) done++;
+    document.getElementById('sec_' + i)?.closest('.section-item')?.classList.toggle('est-so', estSo);
+  }
+  return { done, so };
+}
+
 function updateProgress() {
   const total = 15;
-  let done = 0;
-  for (let i = 1; i <= total; i++) {
-    if (document.getElementById('sec_' + i)?.checked) done++;
-  }
+  const { done, so } = etatPoints();
   const pct = (done / total * 100).toFixed(0);
   document.getElementById('progressFill').style.width = pct + '%';
-  document.getElementById('progressText').textContent = done + ' / ' + total;
+  document.getElementById('progressText').textContent = done + ' / ' + total + (so ? ` (dont ${so} S.O.)` : '');
 }
 
 function initSigRow(i) {
@@ -907,11 +954,8 @@ function valider() {
   if (!date) { showToast('⚠️ Veuillez renseigner la date', 'error'); return; }
   if (!dossier) { showToast('⚠️ Veuillez renseigner le N° dossier', 'error'); return; }
 
-  // Vérifier les 15 points
-  let done = 0;
-  for (let i = 1; i <= 15; i++) {
-    if (document.getElementById('sec_' + i)?.checked) done++;
-  }
+  // Vérifier les 15 points (cochés ou sans objet)
+  const { done } = etatPoints();
   const restants = 15 - done;
   if (restants > 0) {
     document.getElementById('erreurRestants').textContent = restants;
@@ -929,7 +973,7 @@ function closeModal() { document.getElementById('modalOverlay').classList.remove
 
 function collecterSectionsActuelles() {
   const sections = {};
-  document.querySelectorAll('input[type=checkbox][id^="sec_"]').forEach(cb => { sections[cb.id] = cb.checked; });
+  document.querySelectorAll('input[type=checkbox][id^="sec_"], input[type=checkbox][id^="so_"]').forEach(cb => { sections[cb.id] = cb.checked; });
   document.querySelectorAll('input[id^="preciser_"]').forEach(inp => { sections[inp.id] = inp.value; });
   return sections;
 }
@@ -1023,7 +1067,7 @@ async function genererPDF(signaturesTotal, sectionsSnapshot, responsableSnapshot
   // Légende
   doc.setFillColor(...C_GRIS); doc.rect(M, y, W-2*M, 6, 'FD');
   doc.setFont('helvetica','italic'); doc.setFontSize(7); doc.setTextColor(...C_ANTH);
-  doc.text('Consigne donnée, vérification faite → case cochée', M+3, y+4); y+=8;
+  doc.text('OK = consigne donnée, vérification faite   -   S.O. = sans objet sur ce chantier', M+3, y+4); y+=8;
 
   // Sections
   const sectionsData = [
@@ -1047,6 +1091,7 @@ async function genererPDF(signaturesTotal, sectionsSnapshot, responsableSnapshot
   sectionsData.forEach(s => {
     if (y > H - 30) { doc.addPage(); y = M; }
     const checked = sectionsSnapshot?.['sec_' + s.num] ?? (document.getElementById('sec_' + s.num)?.checked || false);
+    const sansObjet = !checked && (sectionsSnapshot?.['so_' + s.num] ?? (document.getElementById('so_' + s.num)?.checked || false));
     const precVal = s.preciser ? (sectionsSnapshot?.['preciser_' + s.num] ?? (document.getElementById('preciser_' + s.num)?.value || '')) : '';
 
     // Fond selon état
@@ -1068,6 +1113,9 @@ async function genererPDF(signaturesTotal, sectionsSnapshot, responsableSnapshot
     if (checked) {
       doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(0,100,0);
       doc.text('OK', W-M-4, y+4.8, {align:'center'});
+    } else if (sansObjet) {
+      doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(110,110,110);
+      doc.text('S.O.', W-M-4.5, y+4.8, {align:'center'});
     } else {
       doc.setDrawColor(...C_BORD); doc.rect(W-M-7, y+1.5, 5, 4, 'S');
     }

@@ -377,7 +377,47 @@ const FTSPersonnel = (() => {
     return k ? etat.personnes.find((p) => cle(nomComplet(p)) === k) || null : null;
   }
 
+  /**
+   * Pré-remplit un champ « chef de chantier » avec le chef de la tablette :
+   * d'abord le dernier chef mémorisé (immédiat, marche hors ligne), puis le
+   * chef reconnu par l'e-mail du compte Google connecté (une tablette = un
+   * chef). Le champ reste modifiable ; on ne touche jamais à un champ figé
+   * (disabled) ni à un nom que le chef a lui-même tapé.
+   */
+  const DERNIER_CHEF_KEY = "fts_dernier_chef";
+  function preremplirChef(el) {
+    if (!el || el.dataset.chefAuto === "on") return;
+    el.dataset.chefAuto = "on";
+    el.addEventListener("input", () => { el.dataset.chefTouche = "1"; });
+    el.addEventListener("change", () => {
+      const v = majuscules(el.value);
+      if (v) { try { localStorage.setItem(DERNIER_CHEF_KEY, v); } catch (e) {} }
+    });
+    const ecrire = (nom) => {
+      if (!nom || el.disabled || el.dataset.chefTouche === "1") return;
+      if (el.value.trim() && cle(el.value) === cle(nom)) return;
+      el.value = majuscules(nom);
+      el.dispatchEvent(new Event("chef-prerempli"));
+    };
+    if (!el.value.trim()) { try { ecrire(localStorage.getItem(DERNIER_CHEF_KEY)); } catch (e) {} }
+    const reconnaitre = async () => {
+      try {
+        if (!window.FTSAuth || !FTSAuth.isSignedIn()) return;
+        await charger({ rapide: true });
+        const info = await FTSAuth.getUserInfo();
+        const chef = info && parEmail(info.email);
+        if (!chef) return;
+        const nom = majuscules(nomComplet(chef));
+        try { localStorage.setItem(DERNIER_CHEF_KEY, nom); } catch (e) {}
+        ecrire(nom);
+      } catch (e) { console.warn("Chef non reconnu automatiquement :", e); }
+    };
+    reconnaitre();
+    if (window.FTSAuth && FTSAuth.onAuthChange) FTSAuth.onAuthChange((ok) => { if (ok) reconnaitre(); });
+  }
+
   return {
+    preremplirChef,
     formatTel, CATEGORIES, POSTES, POSTES_CHANTIER, POSTES_ENCADREMENT, ACCES, ACCES_LIB, STATUTS, DEFAUT, NOM_CLASSEUR,
     encadrement, estEncadrement, aEncadrement, conducteurs,
     charger, creer, enregistrer, verifier, publierListeTablette, manquantesDepuisAdresses, synchroniserPartages, toutes, actifs, chefs, parEmail, parNom, nomComplet, cle, majuscules,

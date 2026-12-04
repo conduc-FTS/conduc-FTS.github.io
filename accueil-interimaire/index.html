@@ -383,6 +383,7 @@ canvas{display:block;width:100%;height:130px;cursor:crosshair;touch-action:none;
 
 <script src="/js/auth.js"></script>
 <script src="/js/drive.js"></script>
+<script src="/js/personnel.js"></script>
 <script>
 // driveToken dérive de l'auth partagée FTSAuth
 function driveTokenGetter() { return window.FTSAuth ? FTSAuth.getToken() : null; }
@@ -407,6 +408,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initSig('chef', ctxChef, 'sigChef', 'hintChef');
   initSig('inter', ctxInter, 'sigInter', 'hintInter');
   initAuthPartagee();
+  // Chef de la tablette pré-rempli (compte Google connecté), toujours modifiable
+  if (window.FTSPersonnel) FTSPersonnel.preremplirChef(document.getElementById('nomChef'));
   appliquerChantierActif();
   chargerLogoPourPdf();
 });

@@ -207,6 +207,7 @@ canvas.sig-canvas{display:block;width:100%;height:120px;cursor:crosshair;touch-a
 
 <script src="/js/auth.js"></script>
 <script src="/js/drive.js"></script>
+<script src="/js/personnel.js"></script>
 <script src="/js/gmail.js"></script>
 <script src="/js/parc-materiel.js"></script>
 <script>
@@ -229,6 +230,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   initSig();
   initAuthPartagee();
+  // Chef de la tablette pré-rempli (compte Google connecté), toujours modifiable
+  if (window.FTSPersonnel) FTSPersonnel.preremplirChef(document.getElementById('chef'));
   appliquerChantierActif();
   chargerLogoPourPdf();
   ajouterMachine(); // une machine par défaut

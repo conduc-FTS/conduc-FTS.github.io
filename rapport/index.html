@@ -469,6 +469,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
   .pk-i.fait { opacity: .6; }
   .rj-brouillon { margin: 12px; padding: 10px 14px; border-radius: 8px; background: #EAF2FF; border: 1px solid #A9C6F5; font-size: 13px; color: #1D4E9E; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .rj-brouillon[hidden] { display: none; }
+  #matRows .rj-line.a-completer { box-shadow: 0 0 0 3px #E8B923; border-radius: 8px; transition: box-shadow .3s; }
   .rj-brouillon button { border: 1px solid #A9C6F5; background: #fff; border-radius: 6px; padding: 6px 10px; font-weight: 700; color: #1D4E9E; cursor: pointer; }
   .rj-pers .rj-head div:not(:first-child) { text-align: center; }
   .rj-mat .rj-line { grid-template-columns: minmax(170px,1.3fr) minmax(0,2fr) 64px 40px; }
@@ -882,7 +883,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
   <div class="modal" style="border-top:5px solid #E8B923;max-width:400px">
     <h3 id="titreRapportIncomplet">⚠️ Statut manquant</h3>
     <div id="statutManquantBloc">
-      <p style="margin-bottom:10px">Ces machines n'ont pas de statut renseigné (TRAVAIL / PANNE / ARRÊT / TRANSPORT) — le pointage matériel du jour sera incomplet pour elles si tu continues :</p>
+      <p style="margin-bottom:10px">Ces machines n'ont pas de statut (TRAVAIL / PANNE / ARRÊT / TRANSPORT). Le rapport ne peut pas partir comme ça : <b>mets un statut à chacune</b>, ou retire celles qui ne sont plus sur le chantier.</p>
       <p id="statutManquantListe" style="background:#FEF8E4;border-radius:6px;padding:10px;font-size:13px;font-weight:600;color:#8A6D00;margin-bottom:16px"></p>
     </div>
     <div id="heuresManquantesBloc" hidden>
@@ -890,8 +891,8 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
       <p id="heuresManquantesListe" style="background:#FEF8E4;border-radius:6px;padding:10px;font-size:13px;font-weight:600;color:#8A6D00;margin-bottom:16px"></p>
     </div>
     <div class="modal-btns">
-      <button class="btn-cancel" onclick="fermerAlerteStatutManquant()">Modifier</button>
-      <button class="btn-confirm" onclick="confirmerMalgreStatutManquant()" style="background:#E8B923;color:#3A2E00">Confirmer quand même</button>
+      <button class="btn-cancel" id="btnModifierManquant" onclick="fermerAlerteStatutManquant()">Modifier</button>
+      <button class="btn-confirm" id="btnConfirmerManquant" onclick="confirmerMalgreStatutManquant()" style="background:#E8B923;color:#3A2E00">Confirmer quand même</button>
     </div>
   </div>
 </div>
@@ -2684,12 +2685,21 @@ function afficherAlerteStatutManquant(machines, personnes = []) {
   document.getElementById('heuresManquantesListe').innerHTML = personnes.map(p => `• ${echapperHtml(p)}`).join('<br>');
   document.getElementById('titreRapportIncomplet').textContent = machines.length && personnes.length ? '⚠️ Rapport incomplet'
     : machines.length ? '⚠️ Statut manquant' : '⚠️ Heures manquantes';
+  // Machine sans statut = envoi bloqué (04/12/2026) : ces jours ne comptaient nulle part
+  // (pointage matériel, résultat chantier). Les heures manquantes restent un simple avertissement.
+  const bloque = machines.length > 0;
+  document.getElementById('btnConfirmerManquant').style.display = bloque ? 'none' : '';
+  document.getElementById('btnModifierManquant').textContent = bloque ? 'Compléter le matériel' : 'Modifier';
   document.getElementById('modalStatutManquant').classList.add('open');
 }
 function fermerAlerteStatutManquant() {
   document.getElementById('modalStatutManquant').classList.remove('open');
+  // Amène le chef sur la première machine sans statut
+  const l = [...document.querySelectorAll('#matRows .rj-line')].find((x) => x.dataset.nom && !x.dataset.statut);
+  if (l) { l.scrollIntoView({ block: 'center' }); l.classList.add('a-completer'); setTimeout(() => l.classList.remove('a-completer'), 2500); }
 }
 function confirmerMalgreStatutManquant() {
+  if (getMateriel().some((m) => !m.statut)) return; // jamais d'envoi avec une machine sans statut
   fermerAlerteStatutManquant();
   suiteValidation();
 }

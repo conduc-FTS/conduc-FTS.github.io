@@ -62,6 +62,9 @@ table.pt-grid { border-collapse: separate; border-spacing: 0; width: 100%; table
 .pt-blk.TRANSPORT { background: #EAF1FE; border-left-color: #4C82F0; color: #2A5DBF; }
 .pt-blk.ARRET { background: #FFEDD5; border-left-color: #F59E0B; color: #B45309; }
 .pt-blk.PANNE { background: #FDECEA; border-left-color: #C0392B; color: #C0392B; }
+/* Machine pointée sans statut (04/12/2026) : à compléter par le conducteur, ne compte nulle part */
+.pt-blk.VIDE { border-left-color: #A15C00; color: #A15C00; background: repeating-linear-gradient(135deg, #FFF7E6 0 6px, #FDEBC8 6px 12px); }
+.pt-blk.VIDE span { color: #7A4A00; }
 .pt-blk.TRANSPORT span, .pt-blk.ARRET span, .pt-blk.PANNE span { color: inherit; font-weight: 600; letter-spacing: 0; font-size: 0.64rem; }
 .pt-plus { font-size: 0.6rem; font-weight: 800; color: var(--text-sub); }
 .pt-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
@@ -464,7 +467,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function bloc(et, span) {
     const [cc, cb] = couleur(et.ch);
     const plus = et.autres ? ` <span class="pt-plus">+${et.autres}</span>` : "";
-    if (et.st === "TRAVAIL" || !et.st) return `<div class="pt-blk" style="--cc:${cc};--cb:${cb}"><b>${esc(codeDe(et.ch))} ${esc(villeDe(et.ch))}${plus}</b><span>${esc(resteDe(et.ch))}${span > 1 ? ` · ${span} j` : ""}</span></div>`;
+    if (!et.st) return `<div class="pt-blk VIDE" title="Machine pointée sans statut : clic pour mettre Travail, Panne, Arrêt ou Transport"><b>⚠ STATUT À COMPLÉTER${plus}</b><span>${esc(codeDe(et.ch))} ${esc(villeDe(et.ch))}${span > 1 ? ` · ${span} j` : ""}</span></div>`;
+    if (et.st === "TRAVAIL") return `<div class="pt-blk" style="--cc:${cc};--cb:${cb}"><b>${esc(codeDe(et.ch))} ${esc(villeDe(et.ch))}${plus}</b><span>${esc(resteDe(et.ch))}${span > 1 ? ` · ${span} j` : ""}</span></div>`;
     return `<div class="pt-blk ${esc(et.st)}">${LIB_ST[et.st] ? LIB_ST[et.st].toUpperCase() : esc(et.st)}<span>${et.st === "TRANSPORT" ? "→ " : ""}${esc(codeDe(et.ch))} ${esc(villeDe(et.ch))}${plus}</span></div>`;
   }
 
@@ -493,15 +497,16 @@ document.addEventListener("DOMContentLoaded", () => {
       for (let i = 0; i < jours.length; i++) {
         const d = jours[i], fr = frDate(d), we = d.getDay() === 0 || d.getDay() === 6;
         const et = etatDuJour(L.parJour[fr]);
-        if (we) { h += `<td class="we" data-l="${esc(L.cle)}" data-d="${fr}" title="${et ? esc(LIB_ST[et.st] + " — " + et.ch) : ""}">${et ? `<span class="pt-dot" style="background:${et.st === "TRAVAIL" ? couleur(et.ch)[0] : et.st === "PANNE" ? "#C0392B" : et.st === "ARRET" ? "#F59E0B" : "#4C82F0"}"></span>` : ""}</td>`; continue; }
+        if (we) { h += `<td class="we" data-l="${esc(L.cle)}" data-d="${fr}" title="${et ? esc((LIB_ST[et.st] || "Sans statut") + " — " + et.ch) : ""}">${et ? `<span class="pt-dot" style="background:${!et.st ? "#A15C00" : et.st === "TRAVAIL" ? couleur(et.ch)[0] : et.st === "PANNE" ? "#C0392B" : et.st === "ARRET" ? "#F59E0B" : "#4C82F0"}"></span>` : ""}</td>`; continue; }
         if (!et) { h += `<td class="vide ${fr === aujFR ? "today" : ""}" data-l="${esc(L.cle)}" data-d="${fr}"><div class="pt-add">+</div></td>`; continue; }
         let span = 1;
-        if (et.st === "TRAVAIL" && !et.autres) {
+        // Jours qui se suivent fusionnés : Travail, ou sans statut (à compléter), même chantier
+        if ((et.st === "TRAVAIL" || !et.st) && !et.autres) {
           while (i + span < jours.length) {
             const d2 = jours[i + span];
             if (d2.getDay() === 0 || d2.getDay() === 6) break;
             const e2 = etatDuJour(L.parJour[frDate(d2)]);
-            if (!e2 || e2.st !== "TRAVAIL" || e2.ch !== et.ch || e2.autres) break;
+            if (!e2 || e2.st !== et.st || e2.ch !== et.ch || e2.autres) break;
             span++;
           }
         }
@@ -534,7 +539,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Téléphone : une carte par machine active (semaine en cours de la période)
     const sem = jours.filter((d) => d >= lundi(jours[jours.length - 1]) && d.getDay() !== 0);
     const refJour = sem.find((d) => frDate(d) === aujFR) || sem[0];
-    const couleurEt = (et) => !et ? "#EEF0F2" : et.st === "TRAVAIL" ? couleur(et.ch)[0] : et.st === "PANNE" ? "#C0392B" : et.st === "ARRET" ? "#F59E0B" : "#4C82F0";
+    const couleurEt = (et) => !et ? "#EEF0F2" : !et.st ? "#A15C00" : et.st === "TRAVAIL" ? couleur(et.ch)[0] : et.st === "PANNE" ? "#C0392B" : et.st === "ARRET" ? "#F59E0B" : "#4C82F0";
     let m = "";
     sectionsVisibles.forEach((s) => {
       const ls = [...lignes.values()].filter((L) => L.section === s.id);
@@ -597,12 +602,12 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const ordre = (id) => FTSAteliers.SECTIONS.findIndex((s) => s.id === id);
       const gs = [...groupes.values()].sort((a, b) => (ordre(a.section) - ordre(b.section)) || a.libelle.localeCompare(b.libelle, "fr", { numeric: true }));
-      const tot = { TRAVAIL: 0, PANNE: 0, ARRET: 0, TRANSPORT: 0 };
+      const tot = { TRAVAIL: 0, PANNE: 0, ARRET: 0, TRANSPORT: 0, VIDE: 0 };
       let locFait = false;
       const cell = (v, k) => `<td class="r"><span class="sv-n ${v ? k : "z"}">${v ? v + " j" : "—"}</span></td>`;
       const lignes = gs.map((g) => {
         const n = { TRAVAIL: 0, PANNE: 0, ARRET: 0, TRANSPORT: 0 };
-        Object.values(g.parJour).forEach((s) => { const st = FTSAteliers.statutDuJour(s); if (n[st] !== undefined) { n[st]++; tot[st]++; } });
+        Object.values(g.parJour).forEach((s) => { const st = FTSAteliers.statutDuJour(s); if (n[st] !== undefined) { n[st]++; tot[st]++; } else if (!st) tot.VIDE++; });
         const t = n.TRAVAIL + n.PANNE + n.ARRET + n.TRANSPORT || 1;
         let sep = "";
         if (g.section === "loc" && !locFait) { sep = `<tr class="sep"><td colspan="7">MATÉRIEL LOCATION</td></tr>`; locFait = true; }
@@ -612,7 +617,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const tech = FTSDrive.techniquesChantier(c.meta || {});
       return `<section class="sv-card pt-rc"><div class="sv-ch" style="--cc:${couleur(c.name)[0]}"><div><h2>${esc(codeDe(c.name))} — ${esc(c.name.split(/\s+/).slice(1).join(" "))} ${tech.map((t) => `<span class="sv-badge sv-b-${esc(t)}" style="vertical-align:2px">${esc(t)}</span>`).join(" ")}</h2>
         <div class="s">Période : du ${frDate(dates[0]).slice(0, 5)} au ${frDate(dates[dates.length - 1]).slice(0, 5)} · ${prodDates.size} jour${prodDates.size > 1 ? "s" : ""} de rapport</div></div><span class="sv-sp"></span>
-        <div class="k"><span>Travail <b>${tot.TRAVAIL} j</b></span><span>Panne <b>${tot.PANNE} j</b></span><span>Arrêt <b>${tot.ARRET} j</b></span><span>Transport <b>${tot.TRANSPORT} j</b></span></div>
+        <div class="k"><span>Travail <b>${tot.TRAVAIL} j</b></span><span>Panne <b>${tot.PANNE} j</b></span><span>Arrêt <b>${tot.ARRET} j</b></span><span>Transport <b>${tot.TRANSPORT} j</b></span>${tot.VIDE ? `<span style="color:#A15C00" title="Jours machine pointés sans statut : à compléter dans le planning">⚠ Sans statut <b>${tot.VIDE} j</b></span>` : ""}</div>
         <a class="sv-btn" style="text-decoration:none" href="../detail-chantier/index.html?id=${encodeURIComponent(c.id)}&name=${encodeURIComponent(c.name)}#materiel">Voir le chantier →</a></div>
         <table class="sv-tbl"><thead><tr><th>Machine</th><th class="r">Travail</th><th class="r">Panne</th><th class="r">Arrêt</th><th class="r">Transport</th><th class="r">Total</th><th class="r c-rep" style="width:210px">Répartition</th></tr></thead><tbody>${lignes}</tbody></table></section>`;
     }).join("");
@@ -633,7 +638,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function ouvrirEdition(liste, titre, defaut) {
     const corps = `<div class="full" style="grid-column:1/-1">${liste.map((e, i) => estMateriel
-      ? `<div class="pt-ent" data-i="${i}"><div class="q">${esc(e.cols[1])} <span class="sv-st ${esc(String(e.cols[2]).toUpperCase())}" style="margin-left:6px"><i></i>${esc(LIB_ST[String(e.cols[2]).toUpperCase()] || e.cols[2])}</span><small>${esc(e.fr)} · ${esc(e.chantierName)}${(e.cols[3] || "").toUpperCase() === "LOC" ? " · LOC" : ""}</small></div>
+      ? `<div class="pt-ent" data-i="${i}"><div class="q">${esc(e.cols[1])} <span class="sv-st ${esc(String(e.cols[2]).toUpperCase())}" style="margin-left:6px"><i></i>${esc(LIB_ST[String(e.cols[2]).toUpperCase()] || e.cols[2] || "")}</span>${e.cols[2] ? "" : `<b style="color:#A15C00;font-size:.72rem;margin-left:6px">⚠ sans statut : ✏️ pour compléter</b>`}<small>${esc(e.fr)} · ${esc(e.chantierName)}${(e.cols[3] || "").toUpperCase() === "LOC" ? " · LOC" : ""}</small></div>
           <div style="white-space:nowrap"><button type="button" class="sv-ib" data-a="edit" title="Modifier">✏️</button><button type="button" class="sv-ib" data-a="del" title="Supprimer">🗑️</button></div>
           <div class="ed"><input type="text" class="e-m" list="dlMachines" value="${esc(e.cols[1])}" style="min-width:180px"><select class="e-s">${STATUTS.map((s) => `<option value="${s}" ${String(e.cols[2]).toUpperCase() === s ? "selected" : ""}>${LIB_ST[s]}</option>`).join("")}</select><button type="button" class="sv-btn pri" data-a="save">Enregistrer</button></div></div>`
       : `<div class="pt-ent" data-i="${i}"><div class="q">${esc(e.cols[1])}${e.cols[2] === "Intérim" ? ' <span class="sv-int">INTÉRIM</span>' : ""} · ${e.cols[4] ? esc(e.cols[4]) + " h" : "—"}${e.cols[3] === "GD" ? ' <span class="sv-gd">GD</span>' : ""}<small>${esc(e.fr)} · ${esc(e.chantierName)}</small></div>

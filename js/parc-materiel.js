@@ -44,6 +44,11 @@ const FTSParc = (() => {
   ];
   // Catégories masquées dans le rapport journalier micropieux (pour plus tard)
   const CATEGORIES_MASQUEES_RAPPORT = ["PIEUX (PTC)"];
+  // Rapport PIEUX : on montre les machines PTC (foreuses + pompes pieux) et le
+  // matériel commun (groupes, compresseurs, pelles, manutention, divers),
+  // jamais le matériel propre aux micropieux.
+  const CATEGORIES_MICROPIEUX_SEULES = ["FOREUSES MICROPIEUX", "MALAXEURS", "POMPES", "DESSABLEURS", "BATTAGE"];
+  function estCategoriePieux(c) { const u = String(c || "").toUpperCase(); return u.includes("PTC") || u.startsWith("PIEUX"); }
   const STATUTS = ["EN SERVICE", "HORS SERVICE", "VENDUE"];
 
   // Liste de départ : fichier du service matériel, normalisé (majuscules,
@@ -487,9 +492,16 @@ const FTSParc = (() => {
   function toutes() { return etat.machines.slice(); }
   function location() { return etat.location.slice(); }
   function source() { return etat.source; }
-  /** Machines utilisables sur chantier (en service, hors catégories masquées) */
-  function disponibles() {
-    return etat.machines.filter((m) => m.statut === "EN SERVICE" && !CATEGORIES_MASQUEES_RAPPORT.includes(m.categorie));
+  /** La machine peut-elle figurer dans un rapport de cette activité ? */
+  function autoriseePour(m, activite) {
+    if (!m) return false;
+    if (activite === "PIEUX") return !CATEGORIES_MICROPIEUX_SEULES.includes(m.categorie);
+    return !CATEGORIES_MASQUEES_RAPPORT.includes(m.categorie) && !estCategoriePieux(m.categorie);
+  }
+  /** Machines utilisables sur chantier (en service), selon l'activité du rapport
+   *  (« MICROPIEUX » par défaut : catégories PTC masquées) */
+  function disponibles(activite) {
+    return etat.machines.filter((m) => m.statut === "EN SERVICE" && autoriseePour(m, activite === "PIEUX" ? "PIEUX" : "MICROPIEUX"));
   }
   function parNumero(numero) {
     const k = sansAccent(numero);
@@ -500,10 +512,10 @@ const FTSParc = (() => {
     return etat.machines.find((m) => sansAccent(m.nom) === k) || null;
   }
   /** Machines attitrées à un chef (en service), dans l'ordre du parc */
-  function kitDuChef(nomChef) {
+  function kitDuChef(nomChef, activite) {
     const k = cle(nomChef);
     if (!k) return [];
-    return disponibles().filter((m) => m.chef && cle(m.chef) === k);
+    return disponibles(activite).filter((m) => m.chef && cle(m.chef) === k);
   }
   function estLocation(nom) {
     const k = sansAccent(nom);
@@ -531,7 +543,7 @@ const FTSParc = (() => {
   return {
     CATEGORIES, STATUTS, CATEGORIES_MASQUEES_RAPPORT, DEFAUT, LOCATION_DEFAUT, DOSSIER, NOM_CLASSEUR,
     charger, creerDepuisListeDeDepart, enregistrer, verifier, publierListeTablette,
-    toutes, location, source, disponibles, parNumero, parNom, kitDuChef, estLocation, libelleComplet,
+    toutes, location, source, disponibles, autoriseePour, estCategoriePieux, CATEGORIES_MICROPIEUX_SEULES, parNumero, parNom, kitDuChef, estLocation, libelleComplet,
     resoudreAncienNom, majuscules,
     CATEGORIE_FOREUSE, LONGUEURS_TUBE, PREPA_DEFAUT, nombre, tubesMachine,
     chargerParametresPrepa, parametresPrepa, enregistrerParametresPrepa, verifierParametresPrepa, percagePour,

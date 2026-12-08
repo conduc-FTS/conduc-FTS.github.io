@@ -1200,7 +1200,7 @@ function appliquerKitChef() {
   // (locations comprises), le kit attitré ne sert que pour le 1er rapport.
   const prec = materielPrecedent();
   if (prec) { appliquerMaterielPrecedent(prec); return; }
-  const kit = FTSParc.kitDuChef(chef);
+  const kit = FTSParc.kitDuChef(chef, ACTIVITE);
   const presents = new Set(getMateriel().map((m) => m.numero).filter(Boolean));
   let ajoutes = 0;
   kit.forEach((m) => {
@@ -1376,6 +1376,9 @@ function appliquerMaterielPrecedent(prec) {
   const presents = new Set(getMateriel().map((m) => m.numero || m.nom));
   prec.machines.forEach((m) => {
     if (presents.has(m.numero || m.nom)) return;
+    // Chantier mixte : pas de machine micropieux reprise dans un rapport pieux (et inversement)
+    const duParc = m.type !== 'LOC' && m.numero ? FTSParc.parNumero(m.numero) : null;
+    if (duParc && !FTSParc.autoriseePour(duParc, ACTIVITE)) return;
     ajouterMachine({ numero: m.numero, nom: m.nom, type: m.type, auto: true });
   });
   const d = new Date(prec.date + 'T12:00:00');
@@ -1476,8 +1479,13 @@ function fermerChoixMachine() {
 }
 
 function rendreChoixMachine() {
-  const dispo = FTSParc.disponibles();
-  const cats = FTSParc.CATEGORIES.filter((c) => dispo.some((m) => m.categorie === c));
+  const dispo = FTSParc.disponibles(ACTIVITE);
+  // Rapport pieux : les machines PTC en tête de liste
+  const baseCats = estPieux()
+    ? FTSParc.CATEGORIES.filter((c) => FTSParc.estCategoriePieux(c)).concat(FTSParc.CATEGORIES.filter((c) => !FTSParc.estCategoriePieux(c)))
+    : FTSParc.CATEGORIES;
+  if (pkCategorie !== 'TOUT' && !dispo.some((m) => m.categorie === pkCategorie)) pkCategorie = 'TOUT';
+  const cats = baseCats.filter((c) => dispo.some((m) => m.categorie === c));
   document.getElementById('pkCats').innerHTML = ['TOUT', ...cats].map((c) =>
     `<button type="button" class="${c === pkCategorie ? 'on' : ''}" data-c="${echapperHtml(c)}">${echapperHtml(c)}</button>`).join('');
   document.querySelectorAll('#pkCats button').forEach((b) => b.addEventListener('click', () => { pkCategorie = b.dataset.c; rendreChoixMachine(); }));
@@ -1489,7 +1497,7 @@ function rendreChoixMachine() {
     (!q || `${m.nom} ${m.numero} ${m.designation}`.normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q)));
 
   let html = '';
-  const ordre = FTSParc.CATEGORIES.concat(cats.filter((c) => !FTSParc.CATEGORIES.includes(c)));
+  const ordre = baseCats.concat(cats.filter((c) => !baseCats.includes(c)));
   ordre.forEach((c) => {
     const items = liste.filter((m) => m.categorie === c).sort((x, y) => x.nom.localeCompare(y.nom, 'fr', { numeric: true }));
     if (!items.length) return;
@@ -1835,7 +1843,10 @@ function chantierActifTablette() {
 
 // ── Activité du rapport ─────────────────────────────────────────
 function definirActivite(act, imposee) {
+  const avant = ACTIVITE;
   ACTIVITE = act === 'PIEUX' ? 'PIEUX' : 'MICROPIEUX';
+  // Le matériel ajouté automatiquement (pas encore pointé) suit l'activité
+  if (avant !== ACTIVITE && !kitFige && window.FTSParc) appliquerKitChef();
   if (imposee) activiteImposee = true;
   document.getElementById('secMicropieux').hidden = estPieux();
   document.getElementById('secPieux').hidden = !estPieux();

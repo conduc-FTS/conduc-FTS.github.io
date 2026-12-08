@@ -41,6 +41,8 @@ input:focus,textarea:focus,select:focus{border-bottom-color:var(--jaune);}
 .machine-row{display:grid;grid-template-columns:1fr 80px;gap:8px;margin-bottom:8px;}
 .machine-row.full{grid-template-columns:1fr;}
 .m-label{font-size:10px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.7px;margin-bottom:3px;}
+.m-label .obl{color:var(--rouge);}
+input.champ-manquant{border-bottom-color:var(--rouge)!important;background:#FDECEA;}
 
 /* État radio */
 .etat-group{display:flex;gap:8px;flex-wrap:wrap;}
@@ -353,8 +355,8 @@ function ajouterMachine() {
           <input type="text" id="mach_libre_${id}" placeholder="Nom de la machine (location)" style="text-transform:uppercase;margin-top:6px" hidden>
         </div>
         <div>
-          <div class="m-label">Heures</div>
-          <input type="number" id="mach_h_${id}" placeholder="0" min="0" step="1" style="text-align:center">
+          <div class="m-label">Heures <span class="obl">*</span></div>
+          <input type="number" id="mach_h_${id}" placeholder="0" min="0" step="1" inputmode="numeric" required style="text-align:center" oninput="this.classList.remove('champ-manquant')">
         </div>
       </div>
       <div style="margin-bottom:10px">
@@ -499,6 +501,23 @@ function valider() {
   if (!chef)    { showToast('⚠️ Veuillez renseigner le chef de chantier', 'error'); return; }
   const machines = getMachines();
   if (machines.length === 0 || !machines[0].nom) { showToast('⚠️ Ajoutez au moins une machine', 'error'); return; }
+  // Heures machine obligatoires : pas d'envoi tant qu'une machine n'a pas ses heures
+  let premierManquant = null;
+  document.querySelectorAll('.machine-card').forEach(card => {
+    const id = card.id.replace('machine_','');
+    const champ = document.getElementById('mach_h_' + id);
+    if (!champ) return;
+    const v = champ.value.trim();
+    const ok = v !== '' && !isNaN(Number(v)) && Number(v) > 0;
+    champ.classList.toggle('champ-manquant', !ok);
+    if (!ok && !premierManquant) premierManquant = { champ, num: card.querySelector('.machine-num')?.textContent || 'une machine' };
+  });
+  if (premierManquant) {
+    premierManquant.champ.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => premierManquant.champ.focus(), 300);
+    showToast(`⚠️ Heures obligatoires (${premierManquant.num})`, 'error');
+    return;
+  }
   const fileName = getNomFichier();
   const cc = document.getElementById('emailCc').value.trim();
   const subjectPreview = `[FTS] Fiche Matériel – ${chantierVal || '...'} – ${formatDate(date)}`;

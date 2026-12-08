@@ -13,6 +13,12 @@
  * réalisés, rapport déjà présent) sont faits au moment de l'envoi s'ils
  * n'ont pas pu l'être à la validation : en cas de conflit, le rapport
  * attend la décision du chef, rien n'est écrasé.
+ *
+ * Accueils (08/12/2026) : l'accueil intérimaire et l'accueil sécurité passent
+ * aussi par la boîte (type « interimaire » / « securite »), pour être faits
+ * sans réseau. L'accueil sécurité est un registre cumulatif : à l'envoi, les
+ * nouvelles signatures sont ajoutées au registre du Drive tel qu'il est à ce
+ * moment-là (sans doublon), et le PDF est refait s'il a changé entre-temps.
  */
 const FTSBoiteEnvoi = (() => {
   const DB_NOM = "fts-boite-envoi";
@@ -68,7 +74,7 @@ const FTSBoiteEnvoi = (() => {
   function lireEnvoyes() { try { return JSON.parse(localStorage.getItem(CLE_ENVOYES) || "[]"); } catch (e) { return []; } }
   function noterEnvoye(item, avertissements) {
     const l = lireEnvoyes().filter((x) => x.id !== item.id);
-    l.push({ id: item.id, titre: titre(item), le: Date.now(), avertissements, vu: false });
+    l.push({ id: item.id, type: item.type || "rapport", titre: titre(item), le: Date.now(), avertissements, vu: false });
     try { localStorage.setItem(CLE_ENVOYES, JSON.stringify(l.slice(-10))); } catch (e) { /* plein */ }
   }
 
@@ -77,6 +83,8 @@ const FTSBoiteEnvoi = (() => {
   const enLigne = () => navigator.onLine !== false;
   const connecte = () => !!(window.FTSAuth && FTSAuth.isSignedIn());
   function titre(item) {
+    if (item.type === "interimaire") return `Accueil intérimaire · ${item.personne || ""}`.trim();
+    if (item.type === "securite") { const n = (item.nouvelles || []).length; return `Accueil sécurité ${item.code || ""} · ${n} signature${n > 1 ? "s" : ""}`; }
     const [a, m, j] = String(item.dateISO || "").split("-");
     const d = new Date(Number(a), Number(m) - 1, Number(j));
     const at = /#\s*(\d+)$/.exec(String(item.atelier || ""));
@@ -121,6 +129,58 @@ const FTSBoiteEnvoi = (() => {
     return item;
   }
 
+  /**
+   * Accueil à envoyer (08/12/2026).
+   * Intérimaire : { type: "interimaire", pdfBlob, fileName, code, annee, dateISO, personne }
+   * Sécurité : { type: "securite", pdfBlob, fileName, code, chantierName, dossier, dateISO, responsable,
+   *              sections, nouvelles: [{ date, nom, entreprise, signatureUrl }], baseCles: [clés des signatures du PDF] }
+   */
+  async function ajouterAccueil(r) {
+    const item = {
+      ...r,
+      id: `${r.type}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      cle: `${r.type}|${r.fileName}|${Date.now()}`, creeLe: Date.now(),
+      etapes: {}, statut: "attente", message: "", avertissements: [], essais: 0,
+    };
+    await sauver(item);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    notifier(true);
+    return item;
+  }
+  const cleSignature = (x) => `${x.date || ""}|${String(x.nom || "").trim().toUpperCase()}|${String(x.entreprise || "").trim().toUpperCase()}`;
+
+  async function envoyerAccueil(item) {
+    if (item.type === "interimaire") {
+      if (!item.etapes.pdf) {
+        const dossierId = item.code ? await FTSDrive.getDossierDepotChantier(item.code, "ACCUEIL INTERIMAIRE") : await FTSDrive.getDossierAnneeAccueilInterimaire(item.annee);
+        await FTSDrive.uploadFile(item.pdfBlob, item.fileName, "application/pdf", dossierId, { remplacerSiExiste: true });
+        item.etapes.pdf = true; await sauver(item);
+      }
+      return;
+    }
+    // Accueil sécurité : fusion avec le registre du Drive tel qu'il est maintenant
+    const { id: dossierId } = await FTSDrive.getDossierModuleChantier(item.chantierName || item.code, "ACCUEIL SECURITE");
+    let reg = null;
+    const fichiers = await FTSDrive.findFilesExact("registre_securite.json", dossierId);
+    if (fichiers.length) { try { reg = JSON.parse(await FTSDrive.downloadFileText(fichiers[0].id)); } catch (e) { reg = null; } }
+    const base = (reg && Array.isArray(reg.signatures)) ? reg.signatures : [];
+    const deja = new Set(base.map(cleSignature));
+    const signatures = base.concat((item.nouvelles || []).filter((x) => !deja.has(cleSignature(x))));
+    const sections = (reg && reg.sections) || item.sections;
+    const responsable = (reg && reg.responsable) || item.responsable;
+    let pdf = item.pdfBlob;
+    const memePdf = signatures.map(cleSignature).join("~") === (item.baseCles || []).join("~")
+      && JSON.stringify(sections) === JSON.stringify(item.sections) && responsable === item.responsable;
+    if (!memePdf) {
+      if (!window.FTSAccueilSecuPdf || !window.jspdf) throw new Error("registre modifié entre-temps : ouvre l'accueil sécurité pour finir l'envoi");
+      pdf = await FTSAccueilSecuPdf.generer({ date: item.dateISO, dossier: item.dossier, chantier: item.chantierName, responsable, sections, signatures });
+    }
+    const registre = { dossier: item.dossier, chantier: item.chantierName, responsable, sections, signatures };
+    await FTSDrive.uploadFile(new Blob([JSON.stringify(registre)], { type: "application/json" }), "registre_securite.json", "application/json", dossierId, { remplacerSiExiste: true });
+    await FTSDrive.uploadFile(pdf, item.fileName, "application/pdf", dossierId, { remplacerSiExiste: true });
+    try { localStorage.setItem(`fts_registre_secu_${String(item.code).toUpperCase()}`, JSON.stringify(registre)); } catch (e) { /* trop gros : pas de copie locale */ }
+  }
+
   // ─── Envoi ───────────────────────────────────────────────────
   async function envoyerUn(item) {
     const maj = async (champs) => { Object.assign(item, champs); await sauver(item); notifier(true); };
@@ -129,6 +189,13 @@ const FTSBoiteEnvoi = (() => {
     enCours = item.id;
     await maj({ statut: "envoi", message: "", essais: item.essais + 1 });
     try {
+      if (item.type === "interimaire" || item.type === "securite") {
+        await envoyerAccueil(item);
+        await supprimer(item.id);
+        noterEnvoye(item, item.avertissements);
+        notifier(true);
+        return "envoye";
+      }
       const aucuneEtape = !item.etapes.pdf;
       // Contrôles qui n'ont pas pu être faits à la validation (pas de réseau)
       if (aucuneEtape && (!item.controles.pieux || !item.controles.existant)) {
@@ -203,7 +270,7 @@ const FTSBoiteEnvoi = (() => {
       notifier(true);
       return "envoye";
     } catch (e) {
-      console.warn("Envoi du rapport reporté :", e);
+      console.warn("Envoi reporté :", e);
       if (estErreurConnexion(e)) await maj({ statut: "connexion", message: "" });
       else if (estErreurReseau(e)) await maj({ statut: "attente", message: "" });
       else await maj({ statut: "erreur", message: e.message || String(e) });
@@ -293,8 +360,9 @@ const FTSBoiteEnvoi = (() => {
         if (!recents.length) { conteneur.innerHTML = ""; return; }
         const d = recents[recents.length - 1];
         const h = new Date(d.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-        conteneur.innerHTML = `<div class="be-box be-ok"><span class="be-ic">✅</span><div><b>${recents.length > 1 ? `${recents.length} rapports envoyés` : `${esc(d.titre)} envoyé`}</b>
-          <span style="font-size:.8rem;color:#1E6B3A">${recents.length > 1 ? "Dernier envoi" : "Envoyé"} à ${h}${d.avertissements && d.avertissements.length ? ` · ⚠️ ${esc(d.avertissements.join(" · "))}` : " · PDF sur le Drive, suivi à jour"}</span></div>
+        const tousRapports = recents.every((x) => !x.type || x.type === "rapport");
+        conteneur.innerHTML = `<div class="be-box be-ok"><span class="be-ic">✅</span><div><b>${recents.length > 1 ? `${recents.length} ${tousRapports ? "rapports" : "documents"} envoyés` : `${esc(d.titre)} envoyé`}</b>
+          <span style="font-size:.8rem;color:#1E6B3A">${recents.length > 1 ? "Dernier envoi" : "Envoyé"} à ${h}${d.avertissements && d.avertissements.length ? ` · ⚠️ ${esc(d.avertissements.join(" · "))}` : d.type && d.type !== "rapport" ? " · PDF sur le Drive" : " · PDF sur le Drive, suivi à jour"}</span></div>
           <button type="button" class="be-x" aria-label="Fermer">✕</button></div>`;
         conteneur.querySelector(".be-x").addEventListener("click", () => {
           const l = lireEnvoyes().map((x) => ({ ...x, vu: true }));
@@ -305,6 +373,7 @@ const FTSBoiteEnvoi = (() => {
       }
       const reseau = enLigne(), cx = connecte();
       const pl = liste.length > 1;
+      const mot = liste.every((x) => !x.type || x.type === "rapport") ? "rapport" : "document";
       const sousTitre = !reseau ? `Pas de réseau : ${pl ? "ils partiront tout seuls" : "il partira tout seul"} dès que le réseau revient.`
         : !cx ? `Connecte-toi pour ${pl ? "les " : "l'"}envoyer (bouton compte en haut à droite de l'accueil).`
         : liste.some((x) => x.statut === "envoi") ? "Envoi en cours…" : "Réseau disponible : envoi automatique.";
@@ -324,11 +393,11 @@ const FTSBoiteEnvoi = (() => {
         return `<div class="be-it"><span class="t">${esc(titre(it))}</span><span class="m ${cls}">${msg}</span><span class="be-act">${actions.join("")}</span></div>`;
       }).join("");
       conteneur.innerHTML = `<div class="be-box be-att"><div class="be-tete"><span class="be-ic">📤</span>
-          <div><b>${liste.length} rapport${liste.length > 1 ? "s" : ""} en attente d'envoi</b><span class="s">${sousTitre}</span></div>
+          <div><b>${liste.length} ${mot}${liste.length > 1 ? "s" : ""} en attente d'envoi</b><span class="s">${sousTitre}</span></div>
           ${reseau && cx ? `<button type="button" class="be-go" ${liste.some((x) => x.statut === "envoi") ? "disabled" : ""}>Envoyer maintenant</button>` : ""}
           ${reseau && !cx && options.seConnecter ? '<button type="button" class="be-go" data-a="login">Se connecter</button>' : ""}
         </div>${lignes}
-        <div class="be-note">Ne vide pas les données de la tablette (ni le cache du navigateur) tant que ce bandeau est affiché : les rapports sont gardés dedans.</div></div>`;
+        <div class="be-note">Ne vide pas les données de la tablette (ni le cache du navigateur) tant que ce bandeau est affiché : les ${mot}s sont gardés dedans.</div></div>`;
       const go = conteneur.querySelector(".be-go");
       if (go) go.addEventListener("click", () => {
         if (go.dataset.a === "login") { options.seConnecter(); return; }
@@ -367,6 +436,6 @@ const FTSBoiteEnvoi = (() => {
 
   function onChange(cb) { ecouteurs.push(cb); notifier(false); }
 
-  return { ajouter, envoyerTout, envoyerQuandMeme, retirer, lister, monterBandeau, demarrer, onChange, titre, lireEnvoyes };
+  return { ajouter, ajouterAccueil, envoyerTout, envoyerQuandMeme, retirer, lister, monterBandeau, demarrer, onChange, titre, lireEnvoyes };
 })();
 window.FTSBoiteEnvoi = FTSBoiteEnvoi;

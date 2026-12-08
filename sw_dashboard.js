@@ -14,7 +14,7 @@
  * toujours prendre la version la plus fraîche sans avoir à changer
  * ce numéro.
  */
-const CACHE_NAME = "fts-dashboard-v27";
+const CACHE_NAME = "fts-dashboard-v28";
 // Documents gardés hors ligne par le chef (onglet DOCUMENTS) : ce cache
 // n'est JAMAIS supprimé par une mise à jour de l'appli.
 const CACHE_DOCS = "fts-docs-v1";
@@ -41,6 +41,12 @@ const ASSETS = [
   "/js/parc-materiel.js",
   "/js/personnel.js",
   "/js/ndc-pieux.js",
+  // Accueils sécurité et intérimaire utilisables sans réseau (08/12/2026)
+  "/accueil-securite/",
+  "/accueil-securite/index.html",
+  "/accueil-interimaire/",
+  "/accueil-interimaire/index.html",
+  "/js/accueil-securite-pdf.js",
   "/manifest_dashboard.json",
   "/icon-dashboard-192.png",
   "/icon-dashboard-512.png",

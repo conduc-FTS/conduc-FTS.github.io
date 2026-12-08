@@ -12,7 +12,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 </script>
 <title>Accueil Intérimaire – FTS</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="/lib/jspdf/jspdf.umd.min.js"></script><!-- copie locale : marche sans réseau (08/12/2026) -->
 <style>
 :root{--jaune:#FDCA01;--anth:#3A3A3A;--gris:#E8E8E8;--bord:#CCCCCC;--blanc:#FFFFFF;--vert:#27AE60;--rouge:#C0392B;}
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -93,6 +93,7 @@ canvas{display:block;width:100%;height:130px;cursor:crosshair;touch-action:none;
   <button class="btn-valider" onclick="valider()">✓ Enregistrer</button>
 </header>
 
+<div id="boiteEnvoi" style="margin:0 12px"></div>
 <div class="chantier-actif-banner" id="chantierBanner" style="margin:12px;padding:10px 14px;border-radius:8px;background:#EAF6EE;border:1px solid #27AE60;font-size:13px;color:#1D6E3E;">Chargement du chantier actif...</div>
 
 <!-- SECTION 1 : CHANTIER + IDENTITÉ -->
@@ -384,6 +385,8 @@ canvas{display:block;width:100%;height:130px;cursor:crosshair;touch-action:none;
 <script src="/js/auth.js"></script>
 <script src="/js/drive.js"></script>
 <script src="/js/personnel.js"></script>
+<script src="/js/boite-envoi.js"></script>
+<script src="/js/accueil-securite-pdf.js"></script>
 <script>
 // driveToken dérive de l'auth partagée FTSAuth
 function driveTokenGetter() { return window.FTSAuth ? FTSAuth.getToken() : null; }
@@ -411,6 +414,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Chef de la tablette pré-rempli (compte Google connecté), toujours modifiable
   if (window.FTSPersonnel) FTSPersonnel.preremplirChef(document.getElementById('nomChef'));
   appliquerChantierActif();
+  // Boîte d'envoi (08/12/2026) : fiche faite sans réseau, envoyée toute seule au retour du réseau
+  if (window.FTSBoiteEnvoi) { FTSBoiteEnvoi.monterBandeau(document.getElementById('boiteEnvoi')); FTSBoiteEnvoi.demarrer(); }
   chargerLogoPourPdf();
 });
 
@@ -540,7 +545,7 @@ function valider() {
   const date = document.getElementById('date').value;
   if (!nom || !prenom) { showToast('⚠️ Veuillez renseigner le nom et prénom', 'error'); return; }
   if (!date) { showToast('⚠️ Veuillez renseigner la date', 'error'); return; }
-  const dest = driveToken ? "Google Drive de l'entreprise" : 'téléchargement local';
+  const dest = window.FTSBoiteEnvoi ? (navigator.onLine === false ? "Google Drive (sans réseau : envoi automatique dès que le réseau revient)" : "Google Drive de l'entreprise") : 'téléchargement local';
   document.getElementById('modalMsg').textContent = `Fiche accueil de ${prenom} ${nom} du ${formatDate(date)} — enregistrement vers : ${dest}.`;
   document.getElementById('modalOverlay').classList.add('open');
 }
@@ -555,8 +560,16 @@ async function confirmerEnvoi() {
     const nom  = document.getElementById('nom').value.trim().toUpperCase();
     const prenom = document.getElementById('prenom').value.trim().toUpperCase();
     const fileName = `${date}_ACCUEIL_INTERIMAIRE_${nom}-${prenom}.pdf`;
-    if (driveToken) await uploadToDrive(blob, fileName);
-    else downloadLocal(blob, fileName);
+    if (window.FTSBoiteEnvoi) {
+      // Boîte d'envoi (08/12/2026) : rangé sur la tablette puis envoyé, tout seul au retour du réseau.
+      // Dossier du chantier (ACCUEIL INTERIMAIRE) ; sans chantier choisi : ancien emplacement central / année.
+      let code = '';
+      if (chantierActif && chantierActif.name) { const i = chantierActif.name.search(/\s/); code = i > 0 ? chantierActif.name.slice(0, i) : chantierActif.name; }
+      await FTSBoiteEnvoi.ajouterAccueil({ type: 'interimaire', pdfBlob: blob, fileName, code, annee: date ? date.split('-')[0] : String(new Date().getFullYear()), dateISO: date, personne: `${prenom} ${nom}` });
+      const enLigne = navigator.onLine !== false && window.FTSAuth && FTSAuth.isSignedIn();
+      showToast(enLigne ? '📤 Fiche enregistrée, envoi en cours…' : '📤 Fiche enregistrée sur la tablette : elle partira toute seule dès que le réseau revient', 'success');
+      if (enLigne) FTSBoiteEnvoi.envoyerTout({ manuel: true });
+    } else downloadLocal(blob, fileName);
   } catch(err) {
     console.error(err);
     showToast('❌ ' + err.message, 'error');

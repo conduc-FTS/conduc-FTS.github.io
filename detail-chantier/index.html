@@ -40,6 +40,23 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .dc-top .sv-tabs button .n { margin-left: 0; }
 .dc-top .sv-tabs button.on .n { background: rgba(0,0,0,0.12); }
 .sv-kpis.dt { --nk: 6; }
+/* Chantier mixte : sélecteur d'activité (10/12/2026, maquette-detail-pieux-beton) */
+.dt-act { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.dt-act .sw { display: inline-flex; border: 1px solid var(--anthracite); border-radius: 9px; overflow: hidden; }
+.dt-act .sw button { border: 0; background: #fff; padding: 7px 16px; font-weight: 800; font-size: .82rem; cursor: pointer; color: var(--anthracite); }
+.dt-act .sw button.on { background: var(--anthracite); color: #fff; }
+.dt-act .t { font-size: .8rem; color: var(--text-sub); }
+.dt-act[hidden], #betonCard[hidden] { display: none; }
+/* Bilan béton (pieux) */
+.dt-bt-tiles { display: grid; grid-template-columns: repeat(4, 1fr); }
+.dt-bt-tiles > div { padding: 14px 16px; border-right: 1px solid var(--border); }
+.dt-bt-tiles > div:last-child { border-right: 0; }
+.dt-bt-tiles .l { font-size: .68rem; font-weight: 800; color: var(--text-sub); text-transform: uppercase; letter-spacing: .03em; }
+.dt-bt-tiles .v { font-size: 1.35rem; font-weight: 800; margin-top: 4px; }
+.dt-bt-tiles .s { font-size: .76rem; color: var(--text-sub); margin-top: 2px; }
+.dt-bt-ok { color: #2B7A3D; font-weight: 700; } .dt-bt-w { color: #B86E00; font-weight: 700; } .dt-bt-r { color: #C0392B; font-weight: 700; } .dt-bt-m { color: #9AA0A8; }
+.dt-bt-al { padding: 10px 16px; border-top: 1px solid var(--border); background: #FFF8E6; font-size: .8rem; line-height: 1.7; }
+@media (max-width: 900px) { .dt-bt-tiles { grid-template-columns: 1fr 1fr; } .dt-bt-tiles > div:nth-child(2) { border-right: 0; } }
 .sv-kpi .v small { font-size: 0.85rem; color: var(--text-sub); font-weight: 700; }
 .sv-kpi.warn { border-color: #F3D9A4; background: #FFFCF3; }
 .sv-kpi.warn .v { color: #A15C00; }
@@ -108,7 +125,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
   #tabRapports tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
   #tabRapports td { border: none; padding: 0 !important; text-align: left !important; }
   #tabRapports td.c-date { flex: 1 0 auto; font-size: 0.95rem; }
-  #tabRapports td.c-mpx::after { content: " Mpx"; font-weight: 700; }
+  #tabRapports td.c-mpx::after { content: " " attr(data-u); font-weight: 700; }
   #tabRapports td.c-ml, #tabRapports td.c-h { font-size: 0.78rem; color: var(--text-sub); }
   #tabRapports td.c-moy { display: none; }
   #tabRapports td.c-eq { flex-basis: 100%; order: 2; }
@@ -136,6 +153,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 <div id="svPage">
   <div class="dt-meta" id="dcMeta"></div>
   <div class="srv-band" id="srvBand" hidden></div>
+  <div class="dt-act" id="dcAct" hidden><span class="sw"><button type="button" data-act-vue="MICROPIEUX">MICROPIEUX</button><button type="button" data-act-vue="PIEUX">PIEUX</button></span><span class="t">chantier mixte · Synthèse et Rapports journaliers suivent l'activité choisie ; délai, heures, matériel, pannes et arrêts restent communs</span></div>
   <div class="sv-kpis dt" id="dcKpis"></div>
 
   <div class="sv-tabs" id="dcTabs">
@@ -147,6 +165,10 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
   <p class="sv-status" id="dcStatus">Chargement…</p>
 
   <div class="sv-tab on" id="tabSynthese">
+    <section class="sv-card" id="betonCard" hidden>
+      <div class="sv-ch"><h2>Bilan béton</h2><span class="s">enregistreur PTC, toupies (BL) et note de calcul</span></div>
+      <div id="betonBody"></div>
+    </section>
     <div class="dt-grid">
       <div class="dt-col">
         <section class="sv-card">
@@ -207,6 +229,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 <script src="../js/auth.js"></script>
 <script src="../js/drive.js"></script>
 <script src="../js/sheets.js"></script>
+<script src="../js/ndc-pieux.js"></script>
 <script src="../js/parc-materiel.js"></script>
 <script src="../js/personnel.js"></script>
 <script src="../js/ateliers.js"></script>
@@ -225,6 +248,9 @@ document.addEventListener("DOMContentLoaded", () => {
   document.title = `FTS — ${chantierName || "Détail chantier"}`;
 
   const $ = (id) => document.getElementById(id);
+  // Chantier mixte : activité affichée ; NDC pieux pour le bilan béton (déclarés tôt : afficherTout peut venir du cache)
+  let activiteVue = "MICROPIEUX";
+  let ndcPieux = null, ndcPieuxLue = false;
   const esc = (s) => FTSShell.esc(s);
   const nb = (v) => parseFloat(String(v == null ? "" : v).replace(",", ".")) || 0;
   const fmt = (n, d = 0) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -345,14 +371,86 @@ document.addEventListener("DOMContentLoaded", () => {
     try { localStorage.setItem(CLE_CACHE_SUP, JSON.stringify(d)); } catch (e) {}
   }
 
+  // ─── Pieux : activité affichée (chantier mixte) et NDC pieux (bilan béton) ───
+  $("dcAct").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act-vue]");
+    if (!b || !donnees || activiteVue === b.dataset.actVue) return;
+    activiteVue = b.dataset.actVue;
+    afficherTout();
+  });
+  /** NDC pieux collée en Préparation (béton théorique total), lue une fois */
+  function chargerNdcPieux() {
+    if (ndcPieuxLue || !window.FTSNdcPieux || !chantierId) return;
+    ndcPieuxLue = true;
+    FTSNdcPieux.lireSansCreer(chantierId).then((n) => { ndcPieux = n; if (donnees) afficherTout(); }).catch((e) => console.warn("NDC pieux non lue :", e));
+  }
+
+  /**
+   * Bilan béton (10/12/2026, maquette-detail-pieux-beton validée) : théorique NDC,
+   * théorique réalisé, réel enregistreur (reforages compris), livré toupies − retours
+   * (béton maigre exclu), tableau par jour et points à vérifier.
+   */
+  function afficherBeton(c) {
+    const carte = $("betonCard");
+    if (!c.vuePx) { carte.hidden = true; return; }
+    chargerNdcPieux();
+    const px = (c.suivi.px || []).filter((r) => parseFR(r[0]) && String(r[1] || "").trim());
+    const bl = (c.suivi.beton || []).filter((r) => parseFR(r[0]));
+    if (!px.length) { carte.hidden = true; return; }
+    carte.hidden = false;
+    const maigre = (cl) => /C\s*8\s*\/\s*10|MAIGRE/i.test(String(cl || ""));
+    const jours = [...new Set(px.map((r) => r[0]))].sort((a, b) => parseFR(b) - parseFR(a));
+    const coul = (p) => (p == null ? "dt-bt-m" : p < 0 ? "dt-bt-w" : p <= 15 ? "dt-bt-ok" : p <= 25 ? "dt-bt-w" : "dt-bt-r");
+    const pct = (reel, theo) => (theo > 0 ? (reel / theo - 1) * 100 : null);
+    const sg = (p) => (p == null ? "—" : `${p > 0 ? "+" : p < 0 ? "−" : ""}${fmt(Math.abs(p))} %`);
+    const alertes = [];
+    let tTheo = 0, tReel = 0, tLivre = 0, joursBl = 0;
+    const lignes = jours.map((d) => {
+      const pj = px.filter((r) => r[0] === d);
+      const theo = pj.reduce((s, r) => s + nb(r[6]), 0), reel = pj.reduce((s, r) => s + nb(r[5]), 0);
+      const bj = bl.filter((r) => r[0] === d && !maigre(r[2]));
+      const avecVol = bj.filter((r) => String(r[3] || "").trim() !== "");
+      const livre = avecVol.reduce((s, r) => s + nb(r[3]) - nb(r[4]), 0);
+      tTheo += theo; tReel += reel;
+      if (avecVol.length) { tLivre += livre; joursBl++; }
+      const nbPx = new Set(pj.map((r) => String(r[1]).toUpperCase())).size;
+      const jour = jourCourt(parseFR(d));
+      if (pj.length >= 3 && pj.every((r) => Math.abs(nb(r[5]) - nb(r[6])) < 0.005)) alertes.push(`<b>${jour}</b> : volume réel identique au théorique sur les ${pj.length} pieux → recopié au lieu de l'enregistreur ?`);
+      const diam = pj.filter((r) => nb(r[9]) > 0 && nb(r[3]) > 0 && nb(r[3]) !== nb(r[9]));
+      if (diam.length) alertes.push(`<b>${jour}</b> : Ø EXE différent du Ø NDC sur ${diam.length} pieu${diam.length > 1 ? "x" : ""} (${diam.slice(0, 8).map((r) => `${esc(String(r[1]).replace(/^'/, ""))} : ${fmt(nb(r[3]))} au lieu de ${fmt(nb(r[9]))}`).join(", ")}${diam.length > 8 ? "…" : ""})`);
+      if (bj.length && !avecVol.length) alertes.push(`<b>${jour}</b> : BL sans volume → pas de contrôle livré / réel ce jour-là`);
+      const p = pct(reel, theo);
+      return `<tr><td>${jour}</td><td class="r">${nbPx}</td><td class="r">${fmt(theo, 2)}</td><td class="r">${fmt(reel, 2)}</td><td class="r ${coul(p)}">${sg(p)}</td>
+        <td class="r">${avecVol.length ? fmt(livre, 1) : '<span class="dt-bt-m">non renseigné</span>'}</td><td class="r">${avecVol.length ? `<span class="${Math.abs(livre - reel) > Math.max(1, reel * 0.05) ? "dt-bt-w" : ""}">${livre - reel > 0 ? "+" : livre - reel < 0 ? "−" : ""}${fmt(Math.abs(livre - reel), 1)}</span>` : '<span class="dt-bt-m">—</span>'}</td></tr>`;
+    });
+    const reforages = px.filter((r) => nb(r[7]) > 0);
+    const volRef = reforages.reduce((s, r) => s + nb(r[5]), 0);
+    const pTot = pct(tReel, tTheo);
+    const s = ndcPieux && ndcPieux.pieux && ndcPieux.pieux.length && window.FTSNdcPieux ? FTSNdcPieux.resumer(ndcPieux.pieux) : null;
+    $("betonBody").innerHTML = `<div class="dt-bt-tiles">
+        <div><div class="l">Théorique NDC</div><div class="v">${s ? fmt(s.volume, 1) + " m³" : "—"}</div><div class="s">${s ? `${s.nb} pieux de la NDC${ndcPieux.indice ? " · ind " + esc(ndcPieux.indice) : ""}` : ndcPieuxLue && ndcPieux === null ? "NDC pieux pas collée en Préparation" : "lecture de la NDC…"}</div></div>
+        <div><div class="l">Théorique réalisé</div><div class="v">${fmt(tTheo, 2)} m³</div><div class="s">${c.realise} pieu${c.realise > 1 ? "x" : ""} foré${c.realise > 1 ? "s" : ""} (Ø × longueur EXE)</div></div>
+        <div><div class="l">Réel enregistreur</div><div class="v">${fmt(tReel, 2)} m³</div><div class="s"><span class="${coul(pTot)}">${sg(pTot)} de surconso</span> · ${reforages.length ? `${reforages.length} pieu${reforages.length > 1 ? "x" : ""} reforé${reforages.length > 1 ? "s" : ""}, ${fmt(volRef, 1)} m³ sur ces pieux` : "0 pieu reforé"}</div></div>
+        <div><div class="l">Livré toupies − retours</div><div class="v">${joursBl ? fmt(tLivre, 1) + " m³" : "—"}</div><div class="s">${joursBl === jours.length ? "BL renseignés tous les jours" : `<span class="dt-bt-w">BL renseignés sur ${joursBl} jour${joursBl > 1 ? "s" : ""} sur ${jours.length}</span>`}</div></div>
+      </div>
+      <table class="sv-tbl"><thead><tr><th>Jour</th><th class="r">Pieux</th><th class="r">Théo (m³)</th><th class="r">Réel (m³)</th><th class="r">Surconso</th><th class="r">Livré BL (m³)</th><th class="r">Livré − réel</th></tr></thead>
+      <tbody>${lignes.join("")}<tr class="tot"><td>Total</td><td class="r">${c.realise}</td><td class="r">${fmt(tTheo, 2)}</td><td class="r">${fmt(tReel, 2)}</td><td class="r">${sg(pTot)}</td><td class="r">${joursBl ? fmt(tLivre, 1) : "—"}</td><td></td></tr></tbody></table>
+      ${alertes.length ? `<div class="dt-bt-al">${alertes.map((a) => "⚠ " + a).join("<br>")}</div>` : ""}
+      <div class="dt-note">Surconso : vert ≤ 15 %, orange 15–25 % ou négative, rouge > 25 % (comme le rapport). Béton maigre (C8/10) exclu du livré. Le volume réel d'un pieu reforé comprend ses reforages.</div>`;
+  }
+
   // ─── Calculs ───────────────────────────────────────────────────
   function calculer() {
     const { meta, suivi } = donnees;
     const tech = FTSDrive.techniquesChantier(meta);
-    const aMpx = tech.includes("Micropieux") || tech.includes("Battage");
+    const aMpxTech = tech.includes("Micropieux") || tech.includes("Battage");
+    // Chantier mixte : la vue suit le sélecteur MICROPIEUX / PIEUX (10/12/2026)
+    const mixte = aMpxTech && tech.includes("Pieux");
+    const vuePx = !aMpxTech || (mixte && activiteVue === "PIEUX");
+    const aMpx = !vuePx;
     const unite = aMpx ? "Mpx" : "Pieux";
     // Chantier pieux seul : production lue dans l'onglet Px (10/12/2026)
-    const source = !aMpx && tech.includes("Pieux") && FTSSheets.productionDepuisPx ? FTSSheets.productionDepuisPx(suivi.px || []) : suivi.production;
+    const source = vuePx && tech.includes("Pieux") && FTSSheets.productionDepuisPx ? FTSSheets.productionDepuisPx(suivi.px || []) : suivi.production;
     const prod = source.filter((r) => parseFR(r[0]));
     const dates = [...new Set(prod.map((r) => r[0]))].sort((a, b) => parseFR(a) - parseFR(b));
     const jours = dates.length;
@@ -364,9 +462,10 @@ document.addEventListener("DOMContentLoaded", () => {
       prevuPrincipal = (tech.includes("Micropieux") ? Number(meta.micropieuxPrevus) || 0 : 0)
         + (tech.includes("Battage") ? Number(meta.battagePrevus || (!tech.includes("Micropieux") ? meta.micropieuxPrevus : 0)) || 0 : 0);
     } else {
-      prevuPrincipal = Number(meta.pieuxPrevus || meta.micropieuxPrevus) || 0;
+      prevuPrincipal = Number(meta.pieuxPrevus || (mixte ? 0 : meta.micropieuxPrevus)) || 0;
     }
-    const avenants = Array.isArray(meta.avenants) ? meta.avenants : [];
+    // Mixte, vue pieux : les avenants gardent leurs jours, leurs quantités restent aux micropieux
+    const avenants = (Array.isArray(meta.avenants) ? meta.avenants : []).map((a) => (mixte && vuePx ? { ...a, mpx: 0 } : a));
     const totalPrevu = prevuPrincipal + avenants.reduce((s, a) => s + (Number(a.mpx) || 0), 0);
     const dureePrincipale = Number(meta.dureeChantier) || 0;
     const totalJours = dureePrincipale + avenants.reduce((s, a) => s + (Number(a.jours) || 0), 0);
@@ -389,7 +488,11 @@ document.addEventListener("DOMContentLoaded", () => {
     let chefDernier = "";
     prod.forEach((r) => { if (r[0] === dates[dates.length - 1] && r[4]) chefDernier = r[4]; });
 
-    return { meta, suivi, tech, aMpx, unite, prod, dates, jours, realise, ml, prevuPrincipal, avenants, totalPrevu,
+    // Délai d'un chantier mixte : commun aux deux activités (jours avec un rapport, l'un ou l'autre)
+    const joursChantier = mixte
+      ? new Set([...suivi.production, ...(FTSSheets.productionDepuisPx ? FTSSheets.productionDepuisPx(suivi.px || []) : [])].map((r) => r[0]).filter((d) => parseFR(d))).size
+      : jours;
+    return { meta, suivi, tech, aMpx, mixte, vuePx, joursChantier, unite, prod, dates, jours, realise, ml, prevuPrincipal, avenants, totalPrevu,
       dureePrincipale, totalJours, montantPrincipal, totalMontant, heures, heuresInterim, hPannes, hArrets, serie,
       dernier, premier, chefDernier };
   }
@@ -397,8 +500,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // ─── Affichage ─────────────────────────────────────────────────
   function afficherTout() {
     const c = calculer();
+    $("dcAct").hidden = !c.mixte;
+    document.querySelectorAll("#dcAct [data-act-vue]").forEach((b) => b.classList.toggle("on", b.dataset.actVue === (c.vuePx ? "PIEUX" : "MICROPIEUX")));
     afficherEntete(c);
     afficherKpis(c);
+    afficherBeton(c);
     afficherMarche(c);
     afficherGraphique(c);
     afficherAnalyse(c);
@@ -531,15 +637,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const pct = c.totalPrevu ? Math.round(c.realise / c.totalPrevu * 100) : null;
     const nbAvMpx = c.avenants.reduce((s, a) => s + (Number(a.mpx) || 0), 0);
     const nbAvJ = c.avenants.reduce((s, a) => s + (Number(a.jours) || 0), 0);
-    const retard = c.totalJours && c.jours > c.totalJours;
+    const retard = c.totalJours && c.joursChantier > c.totalJours;
     const cadence = c.jours ? c.realise / c.jours : 0;
     const objectif = c.totalPrevu && c.totalJours ? c.totalPrevu / c.totalJours : 0;
     $("dcKpis").innerHTML = [
       kpi(`Avancement ${c.unite}`, `${fmt(c.realise)}${c.totalPrevu ? ` <small>/ ${fmt(c.totalPrevu)}</small>` : ""}`,
         c.totalPrevu ? `${pct} %${nbAvMpx ? ` · dont ${nbAvMpx} en avenant` : ""}` : "nombre prévu non renseigné", c.totalPrevu ? barre(pct) : ""),
-      kpi("Délai", `${c.jours}${c.totalJours ? ` <small>/ ${c.totalJours} j</small>` : " <small>j</small>"}`,
-        c.totalJours ? (retard ? `+${c.jours - c.totalJours} j de dépassement` : `${c.dureePrincipale} j marché${nbAvJ ? ` + ${nbAvJ} j avenant` : ""}`) : "durée non renseignée",
-        c.totalJours ? barre(c.jours / c.totalJours * 100, retard) : "", retard ? "alert" : ""),
+      kpi("Délai", `${c.joursChantier}${c.totalJours ? ` <small>/ ${c.totalJours} j</small>` : " <small>j</small>"}`,
+        c.totalJours ? (retard ? `+${c.joursChantier - c.totalJours} j de dépassement` : `${c.dureePrincipale} j marché${nbAvJ ? ` + ${nbAvJ} j avenant` : ""}${c.mixte ? " · tout le chantier" : ""}`) : "durée non renseignée",
+        c.totalJours ? barre(c.joursChantier / c.totalJours * 100, retard) : "", retard ? "alert" : ""),
       kpi("Cadence moyenne", `${fmt(cadence, 1)} <small>${c.unite}/j</small>`, objectif ? `objectif : ${fmt(objectif, 1)} ${c.unite}/j` : ""),
       kpi("Mètres forés", `${fmt(c.ml)} <small>ml</small>`, c.realise ? `${fmt(c.ml / c.realise, 1)} ml par ${c.aMpx ? "Mpx" : "pieu"}` : ""),
       kpi("Heures personnel", `${fmt(c.heures)} <small>h</small>`, c.heuresInterim ? `dont ${fmt(c.heuresInterim)} h intérim` : ""),
@@ -726,7 +832,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return `<tr>
         <td class="c-date"><b>${jourCourt(d)}</b>${nAt ? `<span class="sub">atelier ${nAt}</span>` : ""}</td>
         <td class="c-eq"><div class="dt-team">${equipe}</div></td>
-        <td class="r c-mpx"><b>${fmt(n)}</b></td><td class="r c-ml">${fmt(nb(lg), 1)} m</td><td class="r c-moy">${n ? fmt(nb(lg) / n, 1) + " m" : "—"}</td>
+        <td class="r c-mpx" data-u="${esc(c.unite)}"><b>${fmt(n)}</b></td><td class="r c-ml">${fmt(nb(lg), 1)} m</td><td class="r c-moy">${n ? fmt(nb(lg) / n, 1) + " m" : "—"}</td>
         <td class="r c-h">${h ? fmt(h) + " h" : "—"}</td><td class="c-ev">${evts}</td>
         <td class="r c-act" style="white-space:nowrap"><button type="button" class="sv-ib" data-act="pdf" data-date="${esc(date)}" data-atelier="${esc(atelier || "")}" title="Ouvrir le PDF">📄</button><button type="button" class="sv-ib" data-act="modif" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Modifier">✏️</button><button type="button" class="sv-ib" data-act="date" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Changer la date">📅</button><button type="button" class="sv-ib" data-act="suppr" data-date="${esc(date)}" data-chef="${esc(chef || "")}" data-atelier="${esc(atelier || "")}" title="Supprimer">🗑️</button></td>
       </tr>`;

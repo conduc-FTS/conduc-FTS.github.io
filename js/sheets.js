@@ -574,7 +574,7 @@ const FTSSheets = (() => {
    */
   async function lireSuiviDetail(chantierFolderId, chantierName, avecPx) {
     // avecPx : chantier avec l'activité Pieux → onglet Px lu aussi (10/12/2026)
-    const onglets = [ONGLET_MATERIEL, ONGLET_PRODUCTION, ONGLET_PERSONNEL, ONGLET_PANNES, ONGLET_ARRETS, ...(avecPx ? [ONGLET_PX] : [])];
+    const onglets = [ONGLET_MATERIEL, ONGLET_PRODUCTION, ONGLET_PERSONNEL, ONGLET_PANNES, ONGLET_ARRETS, ...(avecPx ? [ONGLET_PX, ONGLET_BETON] : [])];
     const ranges = onglets.map((o) => "ranges=" + encodeURIComponent(`${o}!A2:Z`)).join("&");
     // Identifiant mémorisé (Vue d'ensemble déjà ouverte) : lecture directe,
     // sans recherche Drive ni vérification des onglets.
@@ -595,7 +595,7 @@ const FTSSheets = (() => {
     } else {
       v = await Promise.all(onglets.map((o) => lireOnglet(spreadsheetId, o).catch(() => [])));
     }
-    return { spreadsheetId, materiel: v[0] || [], production: v[1] || [], personnel: v[2] || [], pannes: v[3] || [], arrets: v[4] || [], px: v[5] || [] };
+    return { spreadsheetId, materiel: v[0] || [], production: v[1] || [], personnel: v[2] || [], pannes: v[3] || [], arrets: v[4] || [], px: v[5] || [], beton: v[6] || [] };
   }
 
   /**

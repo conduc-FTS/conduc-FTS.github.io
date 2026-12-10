@@ -316,7 +316,9 @@ const FTSDrive = (() => {
   async function lireListeTablette(onglet) {
     const id = await idListesTablette(false);
     if (!id) return null;
-    const r = await fetchAvecRetry(`${SHEETS_API}/${id}/values/${encodeURIComponent(onglet + "!A2:F")}`, { headers: authHeader() });
+    // Toutes les colonnes (10/12/2026) : la liste Machines a aussi les tubes (G, H) et l'Activité (I) ;
+    // lue jusqu'à F seulement, les foreuses et pompes pieux disparaissaient du rapport pieux.
+    const r = await fetchAvecRetry(`${SHEETS_API}/${id}/values/${encodeURIComponent(onglet + "!A2:Z")}`, { headers: authHeader() });
     if (r.status === 404) { try { localStorage.removeItem(CLE_LISTES); } catch (e) {} return null; }
     if (!r.ok) return null;
     return (await r.json()).values || [];

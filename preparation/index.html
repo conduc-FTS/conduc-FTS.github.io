@@ -594,6 +594,18 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .px-tbl th.gauche, .px-tbl td.fer { text-align: left; padding-left: 10px; }
 .px-tbl .cr { background: #C0392B; color: #fff; font-size: .66rem; font-weight: 800; border-radius: 4px; padding: 1px 6px; }
 .px-tbl .et { font-size: .66rem; font-weight: 800; color: #B86E00; background: #FFF3DC; border-radius: 4px; padding: 1px 5px; margin-left: 5px; }
+/* Tableau NDC pieux modifiable (10/12/2026) : corriger / retirer des lignes */
+.px-tbl input.px-in { width: 100%; box-sizing: border-box; border: 1px solid #D5D9E0; border-radius: 5px; padding: 4px 5px; font: inherit; font-size: .8rem; text-align: center; background: #fff; }
+.px-tbl input.px-in:focus { outline: 2px solid #2F6FEB; border-color: transparent; }
+.px-tbl td.rep input.px-in { font-weight: 800; }
+.px-tbl td.fer .px-fer { display: flex; gap: 6px; align-items: center; }
+.px-tbl td.fer input.px-in { text-align: left; }
+.px-tbl .px-x { flex: none; border: 1px solid #E4B4AE; background: #FFF4F2; color: #C0392B; border-radius: 5px; width: 26px; height: 26px; cursor: pointer; font-weight: 800; }
+.px-tbl .px-x:hover { background: #C0392B; color: #fff; }
+.px-tbl tr.px-ko input.px-in { border-color: #E0A020; background: #FFF8E6; }
+.px-tbl td.geo input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; }
+.px-ed-bar { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.px-ed-bar .sv-sp { flex: 1; }
 .px-tot { display: flex; gap: 22px; justify-content: flex-end; padding: 10px 14px; font-size: .84rem; border-top: 1px solid var(--border); }
 .cl-chips span.cr { border-color: #F3B8B0; background: #FDF1EF; color: #8E2E22; }
 </style>
@@ -1076,7 +1088,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const kit = nomChef ? FTSParc.kitDuChef(nomChef) : [];
     const trouve = (f) => (kit.find(f) || {}).nom || "";
     return {
-      foreuse: trouve((m) => m.categorie === FTSParc.CATEGORIE_FOREUSE),
+      foreuse: trouve((m) => FTSParc.estForeuseMicropieux(m)),
       injection: trouve((m) => m.categorie === "MALAXEURS") || trouve((m) => m.categorie === "POMPES" && !/PH15/.test(sansAcc(m.nom))),
       presse: trouve((m) => /PH15/.test(sansAcc(m.nom))),
       groupe: trouve((m) => m.categorie === "GROUPES ÉLECTROGÈNES"),
@@ -1388,7 +1400,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return (vide != null ? `<option value="">${esc(vide)}</option>` : "") + vals.map((v) => `<option ${v === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
   }
   function datalist(id, liste) { $(id).innerHTML = [...new Set(liste.filter(Boolean))].map((v) => `<option value="${esc(v)}">`).join(""); }
-  function foreuses() { return FTSParc.disponibles().filter((m) => m.categorie === FTSParc.CATEGORIE_FOREUSE); }
+  function foreuses() { return FTSParc.disponibles().filter((m) => FTSParc.estForeuseMicropieux(m)); }
   /** Listes de choix des cases de la fiche (Parc matériel, Personnel FTS) */
   const uniq = (l) => [...new Set(l.filter((x) => String(x || "").trim()))];
   const LISTES = {
@@ -2186,7 +2198,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   /** Quantité « Dépôt » des vis : saisie à la main, sinon le calcul depuis la Lg max du Ø */
   function visAuto(d) { const x = P.diametresNdcPieux(ndcPx()).find((y) => y.d === d); return x ? P.visPour(x.lgMax) : ""; }
-  function depVis(d) { const c = (prep.outils.vis || {})[d]; const v = c && String(c.dep || "").trim(); return v ? { v, auto: false } : { v: visAuto(d) === "" ? "" : String(visAuto(d)), auto: true }; }
+  // Case touchée à la main (main = true) : on garde ce qui est tapé, même vide (vis déjà sur le chantier)
+  function depVis(d) { const c = (prep.outils.vis || {})[d]; const v = c && String(c.dep || "").trim(); return v || (c && c.main) ? { v: v || "", auto: false } : { v: visAuto(d) === "" ? "" : String(visAuto(d)), auto: true }; }
   const texteChant = (c) => (c && String(c.chant || "").trim() ? `${c.chant}${String(c.prov || "").trim() ? ` · de ${c.prov}` : ""}` : "");
   /** Ø du chantier (NDC) sans aucun outil (plat, type 3 ou conique), au dépôt ou repris d'un chantier */
   function diamsSansOutil() {
@@ -2334,7 +2347,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (vide(inf.dateChargement)) l.push({ id: "dateCh", t: "Date de chargement", ed: "dateCh" });
     if (vide(inf.adresse) && vide(inf.commune)) l.push({ id: "adr", t: "Adresse", ed: "adresse" });
     const so = diamsSansOutil();
-    if (so.length) l.push({ id: "outil", t: "Outil (rockbit)", s: `1 outil par Ø : ${so.map((d) => "Ø " + d).join(", ")} sans outil`, cible: `[data-px="outils.plats.${so[0]}.dep"]` });
+    // Conseil seulement (10/12/2026) : les outils peuvent déjà être sur le chantier
+    if (so.length) l.push({ id: "outil", conseil: true, t: "Outil (rockbit)", s: `${so.map((d) => "Ø " + d).join(", ")} sans outil · ne bloque pas l'envoi (outils déjà sur place ?)`, cible: `[data-px="outils.plats.${so[0]}.dep"]` });
     if (!prep.plan || FTSPlanAcces.vide(prep.plan)) l.push({ id: "plan", conseil: true, t: "Plan d'accès", s: "pas de point GPS ni de vue · ne bloque pas l'envoi" });
     return l;
   }
@@ -2388,11 +2402,11 @@ document.addEventListener("DOMContentLoaded", () => {
     b.className = "pf-bandeau" + (n ? "" : " w");
     b.innerHTML = `<span class="ic">📐</span><div class="tx"><b>Note de calcul pieux</b><small>${n ? "Elle remplit « Information pieux » et le nombre de vis par Ø ((Lg max − 3 m) ÷ 5, arrondi au-dessus). C'est aussi la liste des N° Px du rapport journalier." : "Pas encore collée : colle l'onglet « TABLEAU RECAP. PIEUX » de la NDC. Elle remplit « Information pieux » et le nombre de vis."}</small>${chips.length ? `<div class="chips">${chips.join("")}</div>` : ""}</div><button type="button" class="sv-btn pri" data-bd="ndc">${n ? "Ouvrir la note de calcul" : "Coller la note de calcul"}</button>`;
   }
-  const foreusesPtc = () => uniq(FTSParc.toutes().filter((m) => m.statut === "EN SERVICE" && /PTC|PIEUX/.test(String(m.categorie || "").toUpperCase())).map((m) => m.nom).concat(["LOCATION"]));
+  const foreusesPtc = () => uniq(FTSParc.toutes().filter((m) => m.statut === "EN SERVICE" && FTSParc.estForeusePieux(m)).map((m) => m.nom).concat(["LOCATION"]));
   function foreusePtcDuChef(nomChef) {
     const k = String(nomChef || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().split(/\s+/).filter(Boolean).sort().join(" ");
     if (!k) return "";
-    const m = FTSParc.toutes().find((x) => x.statut === "EN SERVICE" && /PTC|PIEUX/.test(String(x.categorie || "").toUpperCase()) && x.chef
+    const m = FTSParc.toutes().find((x) => x.statut === "EN SERVICE" && FTSParc.estForeusePieux(x) && x.chef
       && String(x.chef).normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().split(/\s+/).filter(Boolean).sort().join(" ") === k);
     return m ? m.nom : "";
   }
@@ -2519,6 +2533,7 @@ document.addEventListener("DOMContentLoaded", () => {
   fiche.addEventListener("input", (ev) => {
     const div = ev.target.closest && ev.target.closest("[data-px]"); if (!div || !estPieux()) return;
     ecrirePx(div.dataset.px, div.innerText.replace(/\n/g, " ").trim());
+    if (/^outils\.vis\.[^.]+\.dep$/.test(div.dataset.px)) ecrirePx(div.dataset.px.replace(/dep$/, "main"), true);
     div.closest("td").classList.remove("p-ndc", "p-afaire");
     marquerSale(); majEtapesBientot();
   });
@@ -2599,7 +2614,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // Fiche pieux : chefs pieux (ou « les deux »), sa foreuse PTC attitrée s'il en a une
       D.chef = { ...D.chef, choix: chefsPieux(), s: "sa foreuse PTC attitrée se met toute seule (s'il en a une dans le Parc)",
         apres: () => { const m = foreusePtcDuChef(prep.equipe.chef); if (m && !prep.mains.foreusePx) { prep.materiel.foreuse = m; FTSShell.toast(`Foreuse de ${prep.equipe.chef} : ${m}`); } } };
-      D.foreusePx = { t: "Foreuse PTC", s: "Parc matériel, catégorie PIEUX (PTC)", ...champ(() => prep.materiel, "foreuse"), choix: foreusesPtc(), autre: true };
+      D.foreusePx = { t: "Foreuse PTC", s: "Parc matériel, foreuses de l'activité PIEUX", ...champ(() => prep.materiel, "foreuse"), choix: foreusesPtc(), autre: true };
       D.typePieux = { t: "Type de pieux", ...champ(() => prep.materiel, "typePieux"), choix: P.TYPES_PIEUX };
       if (ed.startsWith("ext:")) {
         const i = Number(ed.split(":")[1]);
@@ -4317,8 +4332,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
   const pxV = (x, d = 2) => (x === "" || x == null ? '<span class="vide">—</span>' : esc(NX.fr(x, d)));
-  function pxLignes(pieux) {
+  const pxNum = (v) => (v === "" || v == null ? "" : String(v).replace(".", ","));
+  /** Ligne incomplète : pas de repère, de Φ ou de longueur */
+  const pxKo = (p) => !String(p.rep || "").trim() || !(NX.nombre(p.phi) > 0) || !(NX.nombre(p.long) > 0);
+  function pxLignes(pieux, edit) {
     const coul = NX.couleurs(pieux);
+    if (edit) return pieux.map((p, i) => `<tr class="${pxKo(p) ? "px-ko" : ""}">
+        <td class="rep"><input class="px-in" data-i="${i}" data-k="rep" value="${escA(p.rep)}" aria-label="Repère"></td>
+        <td class="geo d"><input class="px-in" data-i="${i}" data-k="phi" value="${escA(pxNum(p.phi))}" inputmode="decimal" aria-label="Φ en mm" style="background:${coul[p.phi] || "#fff"}"></td>
+        <td class="geo"><input class="px-in" data-i="${i}" data-k="as" value="${escA(pxNum(p.as))}" inputmode="decimal" aria-label="Niveau AS"></td>
+        <td class="geo"><input class="px-in" data-i="${i}" data-k="long" value="${escA(pxNum(p.long))}" inputmode="decimal" aria-label="Longueur forée"></td>
+        <td class="geo">${pxV(NX.volume(p.phi, p.long))}</td>
+        <td class="geo"><input type="checkbox" data-i="${i}" data-k="cr" ${p.cr ? "checked" : ""} aria-label="Contrôle renforcé"></td>
+        <td class="fer d"><div class="px-fer"><input class="px-in" data-i="${i}" data-k="fer" value="${escA(p.fer)}" aria-label="Cage"><button type="button" class="px-x" data-px-suppr="${i}" title="Retirer ce pieu de la liste">✕</button></div></td></tr>`).join("");
     return pieux.map((p) => {
       const etoile = /\*/.test(p.rep);
       return `<tr><td class="rep">${esc(p.rep.replace(/\*/g, ""))}${etoile ? '<span class="et">*</span>' : ""}</td>
@@ -4328,8 +4354,33 @@ document.addEventListener("DOMContentLoaded", () => {
         <td class="fer d" title="${escA(p.fer)}">${p.fer ? esc(p.fer) : '<span class="vide">—</span>'}</td></tr>`;
     }).join("");
   }
+  /** Saisie dans un tableau modifiable : met à jour la liste. @returns {boolean} changé */
+  function pxSaisie(liste, el) {
+    const i = Number(el.dataset.i), k = el.dataset.k, p = liste[i];
+    if (!p || !k) return false;
+    if (k === "cr") p.cr = el.checked;
+    else if (k === "rep") p.rep = el.value.trim().replace(/\s+/g, " ");
+    else if (k === "fer") p.fer = el.value.trim().replace(/\s+/g, " ");
+    else {
+      let n = NX.nombre(el.value);
+      if (k === "phi" && n !== "" && n < 5) n = NX.arrondi(n * 1000, 0); // 0,52 → 520 mm
+      p[k] = n;
+    }
+    return true;
+  }
+  /** Problèmes qui empêchent d'enregistrer : lignes incomplètes, repères en double */
+  function pxControle(liste) {
+    const ko = liste.filter(pxKo).length;
+    const vus = new Map(), doubles = [];
+    liste.forEach((p) => { const k = NX.cleRep(p.rep); if (!k) return; if (vus.has(k) && !doubles.includes(p.rep)) doubles.push(p.rep); vus.set(k, 1); });
+    const msg = [];
+    if (ko) msg.push(`${ko} ligne${ko > 1 ? "s" : ""} incomplète${ko > 1 ? "s" : ""} (repère, Φ et longueur obligatoires — en orange)`);
+    if (doubles.length) msg.push(`repère${doubles.length > 1 ? "s" : ""} en double : ${doubles.join(", ")}`);
+    return msg.join(" · ");
+  }
+  const pxLigneVide = () => ({ rep: "", phi: "", as: "", long: "", cr: false, fer: "" });
   function pxChips(pieux) {
-    const s = NX.resumer(pieux);
+    const s = NX.resumer(pieux.filter((p) => NX.nombre(p.phi) > 0)); // ligne en cours de saisie : pas de pastille « Ø vide »
     const c = s.diametres.map((x) => `<span><span class="pt" style="background:${x.couleur}"></span><b>${x.nb}</b> en Ø ${x.d}</span>`);
     if (s.cr) c.push(`<span class="cr"><b>${s.cr}</b> en contrôle renforcé (CR)</span>`);
     c.push(`<span>Longueur forée <b>${NX.fr(s.longueur, 1)} ml</b></span>`, `<span>Béton théorique <b>${NX.fr(s.volume, 1)} m³</b></span>`);
@@ -4344,25 +4395,67 @@ document.addEventListener("DOMContentLoaded", () => {
   function pxAfficher() {
     $("pxCarte").hidden = false;
     const n = px.ndc && px.ndc.pieux.length;
-    if (!n) { pxOuvrirCollage(); return; }
+    if (!n && !px.edit) { pxOuvrirCollage(); return; }
     const d = px.ndc;
+    const ed = px.edit;
     const le = d.majLe ? new Date(d.majLe).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
     $("pxResume").hidden = false;
-    $("pxResume").innerHTML = `<div class="cl-recu"><span class="ic">✅</span><div class="t"><b>NDC${d.indice ? ` indice ${esc(d.indice)}` : ""} enregistrée · ${n} pieu${n > 1 ? "x" : ""}</b><small>${[d.ddc ? `DDC ${esc(d.ddc)}` : "", le ? `enregistrée le ${esc(le)}${d.majPar ? ` par ${esc(d.majPar)}` : ""}` : ""].filter(Boolean).join(" · ")}</small></div><button type="button" class="sv-btn" data-px-coller>↺ Coller un nouvel indice</button></div>
-      <div class="cl-chips">${pxChips(d.pieux).join("")}</div>
-      <div class="cl-ap"><div class="cl-ap-h"><b>Liste des pieux</b> · ce que le chef voit dans le rapport journalier (N° Px, Ø, niveau AS, longueur, CR, ferraillage)</div>
+    $("pxResume").innerHTML = `<div class="cl-recu"><span class="ic">✅</span><div class="t"><b>NDC${d.indice ? ` indice ${esc(d.indice)}` : ""} enregistrée · ${n} pieu${n > 1 ? "x" : ""}</b><small>${[d.ddc ? `DDC ${esc(d.ddc)}` : "", le ? `enregistrée le ${esc(le)}${d.majPar ? ` par ${esc(d.majPar)}` : ""}` : ""].filter(Boolean).join(" · ")}</small></div>${ed ? "" : `<button type="button" class="sv-btn" data-px-modifier>✏️ Modifier / retirer des lignes</button>`}<button type="button" class="sv-btn" data-px-coller${ed ? " hidden" : ""}>↺ Coller un nouvel indice</button></div>
+      <div class="cl-chips">${pxChips(ed || d.pieux).join("")}</div>
+      <div class="cl-ap"><div class="cl-ap-h">${ed ? `<b>Modification de la liste</b> · corrige une case, ✕ pour retirer un pieu, puis « Enregistrer les modifications »` : `<b>Liste des pieux</b> · ce que le chef voit dans le rapport journalier (N° Px, Ø, niveau AS, longueur, CR, ferraillage)`}</div>
         <div class="cl-zone" style="max-height:520px"><table class="nf-rc cl-tbl px-tbl"><colgroup><col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:11%"><col style="width:11%"><col style="width:7%"><col style="width:40%"></colgroup>
         <thead><tr class="g"><th class="gen">PIEU</th><th class="geo d" colspan="5">GÉOMÉTRIE</th><th class="fer d">FERRAILLAGE</th></tr>
         <tr class="c"><th class="rep">Repère</th><th class="geo d">Φ (mm)</th><th class="geo">Niveau AS (NGF)</th><th class="geo">Long. forée (m)</th><th class="geo">Vol théo (m³)</th><th class="geo">CR</th><th class="fer d gauche">Cage</th></tr></thead>
-        <tbody>${pxLignes(d.pieux)}</tbody></table></div>
-        <div class="px-tot">${pxTotaux(d.pieux)}</div></div>
+        <tbody id="pxListe">${pxLignes(ed || d.pieux, !!ed)}</tbody></table></div>
+        <div class="px-tot">${pxTotaux(ed || d.pieux)}</div>
+        ${ed ? `<div class="px-ed-bar"><button type="button" class="pe-lien" data-px-ajout>+ ajouter un pieu</button><span class="sv-mstatus err" id="pxEdMsg">${esc(pxControle(ed))}</span><span class="sv-sp"></span><button type="button" class="sv-btn" data-px-ed-annuler>Annuler</button><button type="button" class="sv-btn noir" data-px-ed-ok ${pxControle(ed) ? "disabled" : ""}>Enregistrer les modifications</button></div>` : ""}</div>
       ${d.note ? `<p class="nf-note">Note de la NDC : ${esc(d.note)}</p>` : ""}`;
     $("pxZone").hidden = true;
   }
-  $("pxResume").addEventListener("click", (ev) => { if (ev.target.closest("[data-px-coller]")) pxOuvrirCollage(); });
+  $("pxResume").addEventListener("click", async (ev) => {
+    if (ev.target.closest("[data-px-coller]")) return pxOuvrirCollage();
+    if (ev.target.closest("[data-px-modifier]")) { px.edit = px.ndc.pieux.map((p) => ({ ...p })); return pxAfficher(); }
+    if (ev.target.closest("[data-px-ed-annuler]")) { px.edit = null; return pxAfficher(); }
+    if (ev.target.closest("[data-px-ajout]")) {
+      px.edit.push(pxLigneVide()); pxAfficher();
+      const ins = $("pxListe").querySelectorAll('input[data-k="rep"]'); if (ins.length) ins[ins.length - 1].focus();
+      return;
+    }
+    const sup = ev.target.closest("[data-px-suppr]");
+    if (sup && px.edit) { px.edit.splice(Number(sup.dataset.pxSuppr), 1); return pxAfficher(); }
+    if (ev.target.closest("[data-px-ed-ok]")) pxEnregistrerModifs();
+  });
+  $("pxResume").addEventListener("change", (ev) => {
+    if (!px.edit || !ev.target.matches("[data-k]")) return;
+    if (pxSaisie(px.edit, ev.target)) pxAfficher();
+  });
+  /** Liste corrigée à la main → ndc-pieux.json (même chemin que le collage) */
+  async function pxEnregistrerModifs() {
+    const liste = px.edit; if (!liste || pxControle(liste)) return;
+    const avant = px.ndc || NX.nouvelle();
+    const restants = new Set(liste.map((p) => NX.cleRep(p.rep)));
+    const retires = avant.pieux.filter((p) => !restants.has(NX.cleRep(p.rep))).map((p) => p.rep);
+    if (!liste.length && !(await confirmer("Vider la liste ?", "Plus aucun pieu dans la note de calcul : le chef n'aura plus de N° Px proposé dans le rapport journalier.", "Vider la liste", "pri", "📋"))) return;
+    if (liste.length && retires.length && !(await confirmer("Retirer ces pieux ?", `Ces repères vont sortir de la liste :<div class="warn" style="text-align:left"><b>${esc(retires.slice(0, 20).join(", "))}${retires.length > 20 ? "…" : ""}</b></div>Les pieux déjà forés restent dans le suivi du chantier.`, "Retirer et enregistrer", "pri", "📋"))) return;
+    const ndc = { ...avant, pieux: liste, majPar: nomMoi || "" };
+    ndc.historique = [...(avant.historique || []), { indice: ndc.indice || "", le: new Date().toISOString(), par: nomMoi || "", nb: liste.length, main: true, retires: retires.length }];
+    const b = document.querySelector("[data-px-ed-ok]"); if (b) b.disabled = true;
+    const m = $("pxEdMsg"); if (m) { m.className = "sv-mstatus"; m.textContent = "Enregistrement…"; }
+    try {
+      const r = await NX.enregistrer(chantierId, ndc);
+      px.ndc = r.data; px.edit = null;
+      if (r.meta) meta = r.meta;
+      FTSShell.toast(`NDC pieux modifiée : ${r.data.pieux.length} pieux · fiche pieux mise à jour`);
+      pxAfficher();
+      if (racine && racine.pieux) { racine.pieux.nbNdc = r.data.pieux.length; if (estPieux()) { marquerSale(); afficherFiche(); majEtapes(); } }
+    } catch (e) {
+      if (m) { m.className = "sv-mstatus err"; m.textContent = `Enregistrement impossible : ${e.message}`; }
+      if (b) b.disabled = false;
+    }
+  }
   function pxOuvrirCollage() {
     const deja = !!(px.ndc && px.ndc.pieux.length);
-    $("pxTexte").value = ""; px.collage = null;
+    $("pxTexte").value = ""; px.collage = null; px.edit = null;
     $("pxCols").hidden = true;
     document.querySelector('input[name="pxMode"][value="remplacer"]').checked = true;
     $("pxAnnuler").hidden = !deja;
@@ -4381,7 +4474,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (!px.collage || px.collage.texte !== txt) px.collage = { texte: txt, ...NX.analyserCollage(txt) };
-    const c = px.collage, res = NX.lirePieux(c.lignes, c.colonnes);
+    const c = px.collage, res = c.fige || NX.lirePieux(c.lignes, c.colonnes);
     c.res = res;
     $("pxDepot").hidden = true; $("pxResultat").hidden = false;
     const nb = res.pieux.length, inf = c.infos || {};
@@ -4403,7 +4496,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (res.ignorees) chips.push(`<span class="w">${res.ignorees} ligne${res.ignorees > 1 ? "s" : ""} sans Φ ou sans longueur ignorée${res.ignorees > 1 ? "s" : ""}</span>`);
     $("pxBilan").innerHTML = chips.join("");
     $("pxNb").textContent = `${nb} pieu${nb > 1 ? "x" : ""}`;
-    $("pxApercu").innerHTML = nb ? pxLignes(res.pieux) : `<tr><td colspan="7" style="text-align:left;padding:14px;color:var(--text-sub)">Rien à montrer : aucun pieu reconnu.</td></tr>`;
+    const ctl = nb ? pxControle(res.pieux) : "";
+    if (ctl) { $("pxRecu").className = "cl-recu w"; chips.push(`<span class="w">${esc(ctl)}</span>`); $("pxBilan").innerHTML = chips.join(""); }
+    $("pxApercu").innerHTML = nb ? pxLignes(res.pieux, true) + `<tr><td colspan="7" style="text-align:left;padding:8px 10px"><button type="button" class="pe-lien" data-px-ajout-ap>+ ajouter un pieu</button> <span style="color:var(--text-sub);font-size:.78rem">· corrige une case ou retire une ligne (✕) avant d'enregistrer</span></td></tr>` : `<tr><td colspan="7" style="text-align:left;padding:14px;color:var(--text-sub)">Rien à montrer : aucun pieu reconnu.</td></tr>`;
     $("pxTot").innerHTML = nb ? pxTotaux(res.pieux) : "";
     $("pxFormat").textContent = c.entete ? "Colonnes reconnues d'après l'entête de la NDC (format TABLEAU RECAP. PIEUX)." : "Pas d'entête : ordre des colonnes du TABLEAU RECAP. PIEUX utilisé.";
     if (!nb) $("pxCols").hidden = false;
@@ -4413,14 +4508,29 @@ document.addEventListener("DOMContentLoaded", () => {
     $("pxCols").innerHTML = c.colonnes.map((k, col) => `<div class="cl-col${k ? "" : " ign"}"><div class="l">Colonne <b>${lettre(col)}</b> · ex. ${esc(exemple(col).slice(0, 18)) || "vide"}</div><select data-col="${col}">${opts(k)}</select></div>`).join("");
     $("pxModes").hidden = !existants.length;
     $("pxMsg").textContent = "";
-    $("pxValider").disabled = !nb;
+    $("pxValider").disabled = !nb || !!ctl;
     $("pxValider").textContent = nb ? `Enregistrer ${nb === 1 ? "ce pieu" : `ces ${nb} pieux`}` : "Enregistrer";
   }
   $("pxTexte").addEventListener("input", () => { px.collage = null; pxAnalyser(); });
+  // Aperçu du collage : corriger / retirer des lignes avant d'enregistrer (10/12/2026)
+  $("pxApercu").addEventListener("change", (ev) => {
+    const c = px.collage; if (!c || !c.res || !ev.target.matches("[data-k]")) return;
+    if (pxSaisie(c.res.pieux, ev.target)) { c.fige = c.res; pxAnalyser(); }
+  });
+  $("pxApercu").addEventListener("click", (ev) => {
+    const c = px.collage; if (!c || !c.res) return;
+    const sup = ev.target.closest("[data-px-suppr]");
+    if (sup) { c.res.pieux.splice(Number(sup.dataset.pxSuppr), 1); c.fige = c.res; return pxAnalyser(); }
+    if (ev.target.closest("[data-px-ajout-ap]")) {
+      c.res.pieux.push(pxLigneVide()); c.fige = c.res; pxAnalyser();
+      const ins = $("pxApercu").querySelectorAll('input[data-k="rep"]'); if (ins.length) ins[ins.length - 1].focus();
+    }
+  });
   $("pxCols").addEventListener("change", (ev) => {
     const s = ev.target.closest("[data-col]"); if (!s || !px.collage) return;
     const k = s.value, col = Number(s.dataset.col);
     px.collage.colonnes = px.collage.colonnes.map((x, j) => (j === col ? k : x === k && k ? "" : x));
+    px.collage.fige = null; // nouvelle lecture des colonnes : corrections à la main perdues
     pxAnalyser();
   });
   $("pxCorriger").addEventListener("click", () => { $("pxCols").hidden = !$("pxCols").hidden; });

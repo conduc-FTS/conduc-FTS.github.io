@@ -710,6 +710,7 @@ button.am-c:hover{box-shadow:0 0 0 3px rgba(253,202,1,.35)}.am-c.on{background:#
         <div><label>N° machine</label><input type="text" id="pmNum" placeholder="ex : 03FUTURO" style="width:130px"></div>
         <div><label>Nom chantier (court)</label><input type="text" id="pmNom" placeholder="ex : FUTURO N°3" style="width:190px"></div>
         <div style="flex:1;min-width:200px"><label>Désignation complète</label><input type="text" id="pmDes" placeholder="ex : FUTURO N°3" style="width:100%"></div>
+        <div><label>Activité</label><select id="pmAct"></select></div>
         <div><label>Catégorie</label><select id="pmCat"></select></div>
         <div><label>Chef attitré</label><select id="pmChef"></select></div>
         <button type="button" id="pmAjouterBtn" class="pm-btn">+ Ajouter</button>
@@ -726,6 +727,7 @@ button.am-c:hover{box-shadow:0 0 0 3px rgba(253,202,1,.35)}.am-c.on{background:#
         </div>
       </div>
       <div class="pm-filtres">
+        <div id="pmActs" class="pm-chips"></div>
         <div id="pmCats" class="pm-chips"></div>
         <input type="text" id="pmRecherche" placeholder="🔍 Rechercher…">
         <label class="pm-check"><input type="checkbox" id="pmInactifs"> Afficher vendues / hors service</label>
@@ -733,7 +735,7 @@ button.am-c:hover{box-shadow:0 0 0 3px rgba(253,202,1,.35)}.am-c.on{background:#
       <p class="form-status" id="pmStatus" style="padding:0 16px"></p>
       <div class="se-table-scroll">
         <table class="se-table pm-table">
-          <thead><tr><th>N° machine</th><th>Nom chantier<br><span class="pm-sub">rapport, pointage</span></th><th>Désignation complète<br><span class="pm-sub">service matériel</span></th><th>Catégorie</th><th>Tube max<br><span class="pm-sub">standard · raccourcie</span></th><th>Chef attitré</th><th>Statut</th><th></th></tr></thead>
+          <thead><tr><th>N° machine</th><th>Nom chantier<br><span class="pm-sub">rapport, pointage</span></th><th>Désignation complète<br><span class="pm-sub">service matériel</span></th><th>Activité<br><span class="pm-sub">rapport où elle apparaît</span></th><th>Catégorie</th><th>Tube max<br><span class="pm-sub">standard · raccourcie</span></th><th>Chef attitré</th><th>Statut</th><th></th></tr></thead>
           <tbody id="pmTbody"></tbody>
         </table>
       </div>
@@ -2019,6 +2021,11 @@ document.addEventListener("DOMContentLoaded", () => {
 .pm-btn { padding: 9px 16px; background: var(--anthracite); color: #fff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; }
 .pm-filtres { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .pm-chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+/* Activité puis catégorie : chacune sur sa ligne (10/12/2026) */
+#pmActs, #pmCats { flex: 1 1 100%; }
+#pmActs::before, #pmCats::before { font-size: .68rem; font-weight: 800; color: var(--text-sub); width: 78px; align-self: center; letter-spacing: .03em; }
+#pmActs::before { content: "ACTIVITÉ"; } #pmCats::before { content: "CATÉGORIE"; }
+#pmTbody select { max-width: 150px; }
 .pm-chip { font-size: 0.75rem; font-weight: 700; padding: 6px 10px; border-radius: 20px; background: var(--bg); color: var(--text-sub); border: 1px solid var(--border); cursor: pointer; }
 .pm-chip.on { background: var(--anthracite); color: #fff; border-color: var(--anthracite); }
 .pm-chip .x { margin-left: 6px; color: #999; }
@@ -2028,6 +2035,8 @@ document.addEventListener("DOMContentLoaded", () => {
 .pm-table td { padding: 9px 14px; }
 .pm-table tbody tr { cursor: default; }
 .pm-num { font-family: ui-monospace, Menlo, monospace; font-weight: 700; font-size: 0.78rem; }
+.pm-act-t { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 3px 7px; border-radius: 4px; white-space: nowrap; }
+.pm-act-t.MICROPIEUX { background: #E7F0FF; color: #1F4FB5; } .pm-act-t.PIEUX { background: #F1ECFB; color: #5B3BA8; } .pm-act-t.COMMUN { background: #EAF6EC; color: #2B7A3D; }
 .pm-tag { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 3px 7px; border-radius: 4px; background: var(--bg); color: var(--anthracite); white-space: nowrap; }
 .pm-st { display: inline-block; font-size: 0.68rem; font-weight: 800; padding: 3px 7px; border-radius: 4px; white-space: nowrap; }
 .pm-st.EN-SERVICE { background: #E8F5EC; color: #27AE60; }
@@ -2038,7 +2047,7 @@ document.addEventListener("DOMContentLoaded", () => {
 .pm-act button.ok { background: var(--anthracite); color: #fff; border-color: var(--anthracite); }
 .pm-tube { white-space: nowrap; font-weight: 700; }
 #se-view-parc .pm-table td:nth-child(3) { max-width: 170px; }
-#se-view-parc .pm-table:not(.pp-table) td:nth-child(6) { max-width: 120px; }
+#se-view-parc .pm-table:not(.pp-table) td:nth-child(7) { max-width: 120px; }
 #se-view-parc .pm-table .pm-tag { white-space: normal; }
 #se-view-parc .pm-table:not(.pp-table) th, #se-view-parc .pm-table:not(.pp-table) td { padding-left: 10px; padding-right: 10px; }
 .pm-tube .rac { display: block; color: var(--text-sub); font-weight: 600; font-size: 0.78rem; }
@@ -2059,13 +2068,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const maj = (s) => FTSParc.majuscules(s);
-  let machines = [], location = [], filtreCat = "TOUTES", enEdition = null, chargeA = 0, modifiable = false;
+  let machines = [], location = [], filtreCat = "TOUTES", filtreAct = "TOUTES", enEdition = null, chargeA = 0, modifiable = false;
 
   // Majuscules forcées à la saisie
   document.querySelectorAll("#se-view-parc input[type=text]").forEach((el) => el.addEventListener("input", () => {
     const pos = el.selectionStart; el.value = el.value.toUpperCase(); try { el.setSelectionRange(pos, pos); } catch (e) {}
   }));
 
+  function optionsActivites(sel) { return FTSParc.ACTIVITES.map((a) => `<option ${a === sel ? "selected" : ""}>${a}</option>`).join(""); }
   function optionsCategories(sel) { return FTSParc.CATEGORIES.map((c) => `<option ${c === sel ? "selected" : ""}>${esc(c)}</option>`).join(""); }
   function listeChefs() { return [...new Set(CHEFS.concat(machines.map((m) => m.chef).filter(Boolean)))].sort(); }
   function optionsChefs(sel) { return `<option value="">— AUCUN —</option>` + listeChefs().map((c) => `<option ${c === sel ? "selected" : ""}>${esc(c)}</option>`).join(""); }
@@ -2076,7 +2086,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return `<option value="" ${v === "" ? "selected" : ""}>${libVide}</option>` + FTSParc.LONGUEURS_TUBE.map((l) => `<option value="${l}" ${l === v ? "selected" : ""}>${frNb(l)} m</option>`).join("");
   }
   function celluleTubes(m) {
-    if (m.categorie !== FTSParc.CATEGORIE_FOREUSE) return '<span style="color:#bbb">—</span>';
+    if (!FTSParc.estForeuseMicropieux(m)) return '<span style="color:#bbb">—</span>';
     const t = FTSParc.tubesMachine(m);
     if (t.standard === "") return '<span class="pm-tube vide">à renseigner</span>';
     return `<span class="pm-tube">${frNb(t.standard)} m${t.raccourcie !== "" ? `<span class="rac">raccourcie ${frNb(t.raccourcie)} m</span>` : ""}</span>`;
@@ -2105,13 +2115,20 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function afficher() {
-    $("pmCat").innerHTML = optionsCategories("FOREUSES MICROPIEUX");
+    $("pmCat").innerHTML = optionsCategories("FOREUSES");
+    $("pmAct").innerHTML = optionsActivites("MICROPIEUX");
     $("pmChef").innerHTML = optionsChefs("");
     const inactifs = $("pmInactifs").checked;
     const q = maj($("pmRecherche").value).normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const visibles = machines.filter((m) => inactifs || m.statut === "EN SERVICE");
+    const visibles0 = machines.filter((m) => inactifs || m.statut === "EN SERVICE");
+    const acts = FTSParc.ACTIVITES.filter((a) => visibles0.some((m) => m.activite === a));
+    if (filtreAct !== "TOUTES" && !acts.includes(filtreAct)) filtreAct = "TOUTES";
+    $("pmActs").innerHTML = ["TOUTES", ...acts].map((a) => `<span class="pm-chip ${a === filtreAct ? "on" : ""}" data-a="${esc(a)}">${a === "TOUTES" ? "TOUTES ACTIVITÉS" : esc(a) + " (" + visibles0.filter((m) => m.activite === a).length + ")"}</span>`).join("");
+    $("pmActs").querySelectorAll(".pm-chip").forEach((el) => el.addEventListener("click", () => { filtreAct = el.dataset.a; afficher(); }));
+    const visibles = visibles0.filter((m) => filtreAct === "TOUTES" || m.activite === filtreAct);
+    if (filtreCat !== "TOUTES" && !visibles.some((m) => m.categorie === filtreCat)) filtreCat = "TOUTES";
     const cats = FTSParc.CATEGORIES.filter((c) => visibles.some((m) => m.categorie === c));
-    $("pmCats").innerHTML = ["TOUTES", ...cats].map((c) => `<span class="pm-chip ${c === filtreCat ? "on" : ""}" data-c="${esc(c)}">${esc(c)}${c === "TOUTES" ? "" : " (" + visibles.filter((m) => m.categorie === c).length + ")"}</span>`).join("");
+    $("pmCats").innerHTML = ["TOUTES", ...cats].map((c) => `<span class="pm-chip ${c === filtreCat ? "on" : ""}" data-c="${esc(c)}">${esc(c)}${c === "TOUTES" ? " CATÉGORIES" : " (" + visibles.filter((m) => m.categorie === c).length + ")"}</span>`).join("");
     $("pmCats").querySelectorAll(".pm-chip").forEach((el) => el.addEventListener("click", () => { filtreCat = el.dataset.c; afficher(); }));
     const liste = visibles.filter((m) => (filtreCat === "TOUTES" || m.categorie === filtreCat) &&
       (!q || `${m.numero} ${m.nom} ${m.designation} ${m.chef}`.normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q)));
@@ -2133,7 +2150,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function ligneVue(m) {
     return `<tr>
       <td class="pm-num">${esc(m.numero)}</td><td><b>${esc(m.nom)}</b></td><td style="color:var(--text-sub)">${esc(m.designation)}</td>
-      <td><span class="pm-tag">${esc(m.categorie)}</span></td><td>${celluleTubes(m)}</td><td>${esc(m.chef) || '<span style="color:#bbb">—</span>'}</td>
+      <td><span class="pm-act-t ${esc(m.activite)}">${esc(m.activite)}</span></td><td><span class="pm-tag">${esc(m.categorie)}</span></td><td>${celluleTubes(m)}</td><td>${esc(m.chef) || '<span style="color:#bbb">—</span>'}</td>
       <td><span class="pm-st ${m.statut.replace(" ", "-")}">${esc(m.statut)}</span></td>
       <td class="pm-act">${modifiable ? `<button type="button" data-edit="${esc(m.numero)}">✏️ Modifier</button>` : ""}</td></tr>`;
   }
@@ -2142,6 +2159,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <td class="pm-num">${esc(m.numero)}</td>
       <td><input type="text" class="e-nom" value="${esc(m.nom)}" style="width:170px"></td>
       <td><input type="text" class="e-des" value="${esc(m.designation)}" style="width:100%;min-width:200px"></td>
+      <td><select class="e-act">${optionsActivites(m.activite)}</select></td>
       <td><select class="e-cat">${optionsCategories(m.categorie)}</select></td>
       <td style="white-space:nowrap"><select class="e-ts" title="Course standard">${optionsTube(m.tubeStd, "—")}</select> <select class="e-tr" title="Course raccourcie">${optionsTube(m.tubeRac, "aucune")}</select></td>
       <td><select class="e-chef">${optionsChefs(m.chef)}</select></td>
@@ -2169,7 +2187,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const tr = $("pmTbody").querySelector(`tr[data-ligne="${CSS.escape(numero)}"]`);
     const v = (c) => tr.querySelector(c).value;
     const nouvelles = machines.map((m) => m.numero !== numero ? m : {
-      ...m, nom: maj(v(".e-nom")), designation: maj(v(".e-des")), categorie: v(".e-cat"), chef: v(".e-chef"), statut: v(".e-st"),
+      ...m, nom: maj(v(".e-nom")), designation: maj(v(".e-des")), activite: v(".e-act"), categorie: v(".e-cat"), chef: v(".e-chef"), statut: v(".e-st"),
       tubeStd: FTSParc.nombre(v(".e-ts")), tubeRac: FTSParc.nombre(v(".e-tr")),
     });
     sauver(nouvelles, location, `${numero} modifiée.`);
@@ -2177,7 +2195,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("pmAjouterBtn").addEventListener("click", async () => {
     const m = { numero: maj($("pmNum").value), nom: maj($("pmNom").value), designation: maj($("pmDes").value) || maj($("pmNom").value),
-      categorie: $("pmCat").value, chef: $("pmChef").value, statut: "EN SERVICE", tubeStd: "", tubeRac: "" };
+      activite: $("pmAct").value, categorie: $("pmCat").value, chef: $("pmChef").value, statut: "EN SERVICE", tubeStd: "", tubeRac: "" };
     if (!m.numero || !m.nom) { $("pmAjoutStatus").textContent = "⚠️ N° machine et nom chantier obligatoires."; return; }
     $("pmAjoutStatus").textContent = "";
     if (await sauver(machines.concat([m]), location, `${m.numero} ajoutée.`)) { ["pmNum", "pmNom", "pmDes"].forEach((id) => { $(id).value = ""; }); }

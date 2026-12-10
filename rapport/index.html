@@ -1480,10 +1480,8 @@ function fermerChoixMachine() {
 
 function rendreChoixMachine() {
   const dispo = FTSParc.disponibles(ACTIVITE);
-  // Rapport pieux : les machines PTC en tête de liste
-  const baseCats = estPieux()
-    ? FTSParc.CATEGORIES.filter((c) => FTSParc.estCategoriePieux(c)).concat(FTSParc.CATEGORIES.filter((c) => !FTSParc.estCategoriePieux(c)))
-    : FTSParc.CATEGORIES;
+  // Rangé par catégorie (sous-section), les foreuses en tête ; l'activité du parc décide de ce qui apparaît
+  const baseCats = FTSParc.CATEGORIES;
   if (pkCategorie !== 'TOUT' && !dispo.some((m) => m.categorie === pkCategorie)) pkCategorie = 'TOUT';
   const cats = baseCats.filter((c) => dispo.some((m) => m.categorie === c));
   document.getElementById('pkCats').innerHTML = ['TOUT', ...cats].map((c) =>

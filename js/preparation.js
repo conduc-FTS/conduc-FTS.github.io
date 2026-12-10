@@ -678,7 +678,8 @@ const FTSPreparation = (() => {
   function diametresFichePieux(pieux) {
     return [...new Set([...DIAMETRES_PIEUX, ...diametresNdcPieux(pieux).map((x) => x.d)])].sort((a, b) => a - b);
   }
-  const caseQte = (x) => ({ dep: x && x.dep != null ? String(x.dep) : "", chant: x && x.chant != null ? String(x.chant) : "", prov: x && x.prov != null ? String(x.prov) : "" });
+  // main : quantité Dépôt tapée à la main (même vide) → plus recalculée depuis la NDC (vis)
+  const caseQte = (x) => ({ dep: x && x.dep != null ? String(x.dep) : "", chant: x && x.chant != null ? String(x.chant) : "", prov: x && x.prov != null ? String(x.prov) : "", ...(x && x.main ? { main: true } : {}) });
   function nouvellePieux(meta) {
     const b = nouvellePreparation(meta);
     b.type = "pieux";

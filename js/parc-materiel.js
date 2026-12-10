@@ -28,27 +28,47 @@ const FTSParc = (() => {
   const ONGLET_PARC = "Parc";
   const ONGLET_LOC = "Location";
   const EN_TETE_PARC = ["N° machine", "Nom chantier", "Désignation complète", "Catégorie", "Chef attitré", "Statut",
-    "Tube max course standard (m)", "Tube max course raccourcie (m)"];
+    "Tube max course standard (m)", "Tube max course raccourcie (m)", "Activité"];
   const ONGLET_PERCAGES = "Percages platines";
   const ONGLET_CIMENTS = "Ciments";
   const ONGLET_PARAMS = "Parametres prepa";
   const CACHE_PREPA = "fts_parametres_prepa_cache";
-  const CATEGORIE_FOREUSE = "FOREUSES MICROPIEUX";
+  const CATEGORIE_FOREUSE = "FOREUSES";
   // Longueurs de tube utilisées chez FTS (le 2 m est abandonné)
   const LONGUEURS_TUBE = [3, 1.5, 1];
   const CACHE_KEY = "fts_parc_materiel_cache";
 
+  // Catégorie = sous-section (le type de machine), la même pour toutes les activités
   const CATEGORIES = [
-    "FOREUSES MICROPIEUX", "MALAXEURS", "POMPES", "GROUPES ÉLECTROGÈNES", "COMPRESSEURS",
-    "DESSABLEURS", "BATTAGE", "PELLES", "MANUTENTION", "DIVERS", "PIEUX (PTC)",
+    "FOREUSES", "MALAXEURS", "POMPES", "GROUPES ÉLECTROGÈNES", "COMPRESSEURS",
+    "DESSABLEURS", "BATTAGE", "PELLES", "MANUTENTION", "DIVERS",
   ];
-  // Catégories masquées dans le rapport journalier micropieux (pour plus tard)
-  const CATEGORIES_MASQUEES_RAPPORT = ["PIEUX (PTC)"];
-  // Rapport PIEUX : on montre les machines PTC (foreuses + pompes pieux) et le
-  // matériel commun (groupes, compresseurs, pelles, manutention, divers),
-  // jamais le matériel propre aux micropieux.
-  const CATEGORIES_MICROPIEUX_SEULES = ["FOREUSES MICROPIEUX", "MALAXEURS", "POMPES", "DESSABLEURS", "BATTAGE"];
+  // Activité (colonne I, 10/12/2026) = dans quel rapport la machine apparaît :
+  // MICROPIEUX, PIEUX ou COMMUN (les deux). Remplace les catégories « PIEUX (PTC) »
+  // et « FOREUSES MICROPIEUX », qui mélangeaient activité et type de machine.
+  const ACTIVITES = ["MICROPIEUX", "PIEUX", "COMMUN"];
+  // Reprise automatique d'un classeur sans colonne Activité (validée par Clément le 10/12/2026) :
+  // pelles CAT 313 = pieux seulement ; battage (marteaux) et compresseur = les deux.
+  const ACTIVITE_PAR_CATEGORIE = {
+    "FOREUSES": "MICROPIEUX", "MALAXEURS": "MICROPIEUX", "POMPES": "MICROPIEUX", "DESSABLEURS": "MICROPIEUX",
+    "PELLES": "PIEUX", "BATTAGE": "COMMUN",
+  };
+  /** Ancienne catégorie (« PIEUX (PTC) », « FOREUSES MICROPIEUX ») + activité vide → nouvelle forme */
+  function migrer(m) {
+    let cat = majuscules(m.categorie) || "DIVERS", act = majuscules(m.activite);
+    if (cat === "PIEUX (PTC)" || cat === "PIEUX" || cat.includes("PTC")) { cat = "FOREUSES"; act = act || "PIEUX"; }
+    else if (cat === "FOREUSES MICROPIEUX") { cat = "FOREUSES"; act = act || "MICROPIEUX"; }
+    if (!ACTIVITES.includes(act)) act = ACTIVITE_PAR_CATEGORIE[cat] || "COMMUN";
+    return { ...m, categorie: cat, activite: act };
+  }
+  // Compatibilité (anciens appels) : plus aucune catégorie n'est « pieux »
   function estCategoriePieux(c) { const u = String(c || "").toUpperCase(); return u.includes("PTC") || u.startsWith("PIEUX"); }
+  const CATEGORIES_MASQUEES_RAPPORT = [];
+  const CATEGORIES_MICROPIEUX_SEULES = [];
+  /** Foreuse (toutes activités) / foreuse micropieux / foreuse pieux (PTC) */
+  const estForeuse = (m) => !!m && migrer(m).categorie === "FOREUSES";
+  const estForeuseMicropieux = (m) => estForeuse(m) && migrer(m).activite !== "PIEUX";
+  const estForeusePieux = (m) => estForeuse(m) && migrer(m).activite === "PIEUX";
   const STATUTS = ["EN SERVICE", "HORS SERVICE", "VENDUE"];
 
   // Liste de départ : fichier du service matériel, normalisé (majuscules,
@@ -109,7 +129,7 @@ const FTSParc = (() => {
     ["PH15-JEFF", "PH15 JEFF", "TEC SYSTEM PH15 JEFF CORBELLA", "POMPES", "JEFF CORBELLA", "EN SERVICE"],
     ["PH15-ROMAIN", "PH15 ROMAIN", "TEC SYSTEM PH15 ROMAIN SEREMPIOUQUE", "POMPES", "ROMAIN SEREMPIOUQUE", "EN SERVICE"],
     ["TMD-PAT", "MALAXEUR TMD+PAT", "TEC SYSTEM TMD+PAT", "MALAXEURS", "", "EN SERVICE"]
-  ].map(([numero, nom, designation, categorie, chef, statut]) => ({ numero, nom, designation, categorie, chef, statut, ...tubesDefaut(numero) }));
+  ].map(([numero, nom, designation, categorie, chef, statut]) => migrer({ numero, nom, designation, categorie, chef, statut, ...tubesDefaut(numero) }));
 
   // Tube max par foreuse : [course standard, course raccourcie] (validé par Clément le 06/11/2026)
   function tubesDefaut(numero) {
@@ -178,13 +198,14 @@ const FTSParc = (() => {
   function ligneVersMachine(r, avecTubes) {
     const numero = majuscules(r[0]);
     const tubes = avecTubes ? { tubeStd: nombre(r[6]), tubeRac: nombre(r[7]) } : tubesDefaut(numero);
-    return {
+    return migrer({
       numero, nom: majuscules(r[1] || r[0]), designation: majuscules(r[2]),
       categorie: majuscules(r[3]) || "DIVERS", chef: majuscules(r[4]), statut: majuscules(r[5]) || "EN SERVICE", ...tubes,
-    };
+      activite: majuscules(r[8]),
+    });
   }
   function machineVersLigne(m) {
-    return [m.numero, m.nom, m.designation, m.categorie, m.chef, m.statut, m.tubeStd === "" ? "" : m.tubeStd, m.tubeRac === "" ? "" : m.tubeRac];
+    return [m.numero, m.nom, m.designation, m.categorie, m.chef, m.statut, m.tubeStd === "" ? "" : m.tubeStd, m.tubeRac === "" ? "" : m.tubeRac, m.activite || ""];
   }
 
   async function fetchAvecRetry(url, options, tentativesMax = 4) {
@@ -246,7 +267,7 @@ const FTSParc = (() => {
     if (options.rapide) {
       const c = lireCache();
       if (c && c.spreadsheetId && c.machines && c.machines.length && Date.now() - (c.date || 0) < 3600 * 1000) {
-        etat = { machines: c.machines, location: c.location || [], source: "sheet", spreadsheetId: c.spreadsheetId, modifiable: !!c.modifiable };
+        etat = { machines: c.machines.map(migrer), location: c.location || [], source: "sheet", spreadsheetId: c.spreadsheetId, modifiable: !!c.modifiable };
         return { source: "sheet", existe: true, modifiable: etat.modifiable };
       }
     }
@@ -255,7 +276,7 @@ const FTSParc = (() => {
         const fichier = await trouverClasseur();
         if (fichier) {
           const [lignesParc, lignesLoc] = await Promise.all([
-            lireValeurs(fichier.id, `${ONGLET_PARC}!A1:H`),
+            lireValeurs(fichier.id, `${ONGLET_PARC}!A1:I`),
             lireValeurs(fichier.id, `${ONGLET_LOC}!A2:A`).catch(() => []),
           ]);
           const avecTubes = (lignesParc[0] || []).length >= 7;
@@ -284,7 +305,7 @@ const FTSParc = (() => {
         }
         const c = lireCache();
         if (c && c.machines && c.machines.length) {
-          etat = { machines: c.machines, location: c.location || [], source: "cache", spreadsheetId: null };
+          etat = { machines: c.machines.map(migrer), location: c.location || [], source: "cache", spreadsheetId: null };
           return { source: "cache", existe: false, modifiable: false };
         }
         etat = { machines: DEFAUT.slice(), location: LOCATION_DEFAUT.slice(), source: "defaut", spreadsheetId: null };
@@ -295,7 +316,7 @@ const FTSParc = (() => {
     }
     const c = lireCache();
     if (c && c.machines && c.machines.length) {
-      etat = { machines: c.machines, location: c.location || [], source: "cache", spreadsheetId: null };
+      etat = { machines: c.machines.map(migrer), location: c.location || [], source: "cache", spreadsheetId: null };
       return { source: "cache", existe: null, modifiable: false };
     }
     etat = { machines: DEFAUT.slice(), location: LOCATION_DEFAUT.slice(), source: "defaut", spreadsheetId: null };
@@ -341,6 +362,7 @@ const FTSParc = (() => {
       if (km && vusNom.has(km)) erreurs.push(`Le nom chantier « ${m.nom} » est déjà pris par ${vusNom.get(km)}.`);
       vusNum.set(kn, true); if (km) vusNom.set(km, m.numero);
       if (!STATUTS.includes(m.statut)) erreurs.push(`${m.numero} : statut inconnu « ${m.statut} ».`);
+      if (m.activite && !ACTIVITES.includes(majuscules(m.activite))) erreurs.push(`${m.numero} : activité inconnue « ${m.activite} » (MICROPIEUX / PIEUX / COMMUN).`);
       [["tubeStd", "course standard"], ["tubeRac", "course raccourcie"]].forEach(([k, lib]) => {
         const v = nombre(m[k]);
         if (v !== "" && !LONGUEURS_TUBE.includes(v)) erreurs.push(`${m.numero} : tube ${lib} de ${v} m inconnu (3 / 1,5 / 1 m).`);
@@ -350,10 +372,10 @@ const FTSParc = (() => {
   }
 
   async function enregistrer(machines, location) {
-    const propres = machines.map((m) => ({
+    const propres = machines.map((m) => migrer({
       numero: majuscules(m.numero), nom: majuscules(m.nom), designation: majuscules(m.designation),
       categorie: majuscules(m.categorie) || "DIVERS", chef: majuscules(m.chef), statut: majuscules(m.statut) || "EN SERVICE",
-      tubeStd: nombre(m.tubeStd), tubeRac: nombre(m.tubeRac),
+      tubeStd: nombre(m.tubeStd), tubeRac: nombre(m.tubeRac), activite: majuscules(m.activite),
     })).sort((a, b) => a.numero.localeCompare(b.numero));
     const erreurs = verifier(propres);
     if (erreurs.length) throw new Error(erreurs.join(" "));
@@ -495,11 +517,11 @@ const FTSParc = (() => {
   /** La machine peut-elle figurer dans un rapport de cette activité ? */
   function autoriseePour(m, activite) {
     if (!m) return false;
-    if (activite === "PIEUX") return !CATEGORIES_MICROPIEUX_SEULES.includes(m.categorie);
-    return !CATEGORIES_MASQUEES_RAPPORT.includes(m.categorie) && !estCategoriePieux(m.categorie);
+    const a = migrer(m).activite;
+    return a === "COMMUN" || a === (activite === "PIEUX" ? "PIEUX" : "MICROPIEUX");
   }
   /** Machines utilisables sur chantier (en service), selon l'activité du rapport
-   *  (« MICROPIEUX » par défaut : catégories PTC masquées) */
+   *  (« MICROPIEUX » par défaut : machines PIEUX masquées) */
   function disponibles(activite) {
     return etat.machines.filter((m) => m.statut === "EN SERVICE" && autoriseePour(m, activite === "PIEUX" ? "PIEUX" : "MICROPIEUX"));
   }
@@ -543,7 +565,8 @@ const FTSParc = (() => {
   return {
     CATEGORIES, STATUTS, CATEGORIES_MASQUEES_RAPPORT, DEFAUT, LOCATION_DEFAUT, DOSSIER, NOM_CLASSEUR,
     charger, creerDepuisListeDeDepart, enregistrer, verifier, publierListeTablette,
-    toutes, location, source, disponibles, autoriseePour, estCategoriePieux, CATEGORIES_MICROPIEUX_SEULES, parNumero, parNom, kitDuChef, estLocation, libelleComplet,
+    toutes, location, source, disponibles, autoriseePour, estCategoriePieux, CATEGORIES_MICROPIEUX_SEULES,
+    ACTIVITES, migrer, estForeuse, estForeuseMicropieux, estForeusePieux, parNumero, parNom, kitDuChef, estLocation, libelleComplet,
     resoudreAncienNom, majuscules,
     CATEGORIE_FOREUSE, LONGUEURS_TUBE, PREPA_DEFAUT, nombre, tubesMachine,
     chargerParametresPrepa, parametresPrepa, enregistrerParametresPrepa, verifierParametresPrepa, percagePour,

@@ -52,8 +52,10 @@ const FTSAteliers = (() => {
 
   /** Ligne (groupe) d'une machine du parc */
   function groupeDeMachine(m) {
-    if (m.categorie === "PIEUX (PTC)") return { cle: "M|" + m.numero, libelle: m.nom, sous: "", section: "pieux" };
-    if (m.categorie === "FOREUSES MICROPIEUX") return { cle: "M|" + m.numero, libelle: m.nom, sous: "", section: "foreuse" };
+    // Foreuses : activité PIEUX → section pieux, sinon foreuse micropieux (colonne Activité du parc, 10/12/2026)
+    const P = window.FTSParc;
+    if (P && P.estForeusePieux ? P.estForeusePieux(m) : m.categorie === "PIEUX (PTC)") return { cle: "M|" + m.numero, libelle: m.nom, sous: "", section: "pieux" };
+    if (P && P.estForeuse ? P.estForeuse(m) : m.categorie === "FOREUSES MICROPIEUX") return { cle: "M|" + m.numero, libelle: m.nom, sous: "", section: "foreuse" };
     if (estCentrale(m) && m.chef) {
       const k = mots(m.chef).sort().join(" ");
       const membres = parc().filter((x) => estCentrale(x) && x.chef && mots(x.chef).sort().join(" ") === k)

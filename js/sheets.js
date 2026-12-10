@@ -657,7 +657,7 @@ const FTSSheets = (() => {
       if (PARC) {
         let m = PARC.parNom(n) || PARC.parNumero(n);
         if (!m && PARC.resoudreAncienNom) m = PARC.resoudreAncienNom(n, "")[0] || null;
-        if (m) return CATEGORIES_FOREUSE.includes(m.categorie);
+        if (m) return PARC.estForeuse ? PARC.estForeuse(m) : CATEGORIES_FOREUSE.includes(m.categorie);
       }
       const u = n.toUpperCase();
       return MOTS_CLES_FOREUSE.some((mot) => u.includes(mot));

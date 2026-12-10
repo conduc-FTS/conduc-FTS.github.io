@@ -474,6 +474,10 @@ const FTSPlanAcces = (() => {
     const c = page.getContext("2d");
     c.fillStyle = "#fff"; c.fillRect(0, 0, page.width, page.height);
     const mm = (v) => v * PX;
+    // Texte dessiné relevé pour le réécrire en texte invisible (copier-coller, 10/12/2026)
+    const textes = [];
+    const T = window.FTSPdfTexte || null;
+    if (T) T.espionnerCanvas(c, textes);
     const cadre = (x, y, w, h, gris) => { if (gris) { c.fillStyle = "#c8c8c8"; c.fillRect(mm(x), mm(y), mm(w), mm(h)); } c.lineWidth = mm(0.3); c.strokeStyle = "#000"; c.strokeRect(mm(x), mm(y), mm(w), mm(h)); };
     const texte = (t, x, y, w, h, { taille = 2.6, gras = false, centre = false } = {}) => {
       let fs = taille;
@@ -522,7 +526,13 @@ const FTSPlanAcces = (() => {
       const v = plan.vues[f.i], img = o.images[f.i];
       const tmp = document.createElement("canvas");
       tmp.width = mm(f.w); tmp.height = mm(f.h);
-      dessinerVue(tmp.getContext("2d"), img, v, tmp.width, tmp.height, PX, { legende: f === lesCadres[lesCadres.length - 1] ? cles : null });
+      const tctx = tmp.getContext("2d");
+      const avant = textes.length;
+      if (T) T.espionnerCanvas(tctx, textes, mm(f.x), mm(f.y));
+      dessinerVue(tctx, img, v, tmp.width, tmp.height, PX, { legende: f === lesCadres[lesCadres.length - 1] ? cles : null });
+      // Ne garde que le texte réellement visible dans le cadre de la vue
+      const dedans = textes.splice(avant).filter((it) => it.x >= mm(f.x) - 1 && it.x <= mm(f.x + f.w) && it.y >= mm(f.y) && it.y <= mm(f.y + f.h) + mm(1));
+      textes.push(...dedans);
       c.drawImage(tmp, mm(f.x), mm(f.y));
       cadre(f.x, f.y, f.w, f.h);
       const etiq = `${f.i + 1} · ${String(v.titre || VUES[f.i].titre).toUpperCase()}`;
@@ -535,8 +545,10 @@ const FTSPlanAcces = (() => {
     const img = page.toDataURL("image/jpeg", 0.9);
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
     doc.addImage(img, "JPEG", 0, 0, 210, 297);
+    const calque = { textes, mmParPx: 1 / PX, x0: 0, y0: 0 };
+    if (T) T.ecrire(doc, textes, calque);
     doc.setProperties({ title: `${o.code} - Plan d'accès` });
-    return { blob: doc.output("blob"), pages: [{ img, hMm: 297, pleinePage: true }] };
+    return { blob: doc.output("blob"), pages: [{ img, hMm: 297, pleinePage: true, calque }] };
   }
 
   // ── Cartes automatiques (IGN Géoplateforme, gratuit, sans clé) ────

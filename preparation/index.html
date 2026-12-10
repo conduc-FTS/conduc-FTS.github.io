@@ -951,6 +951,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 <script src="../lib/jspdf/jspdf.umd.min.js"></script>
 <script src="../lib/html2canvas/html2canvas.min.js"></script>
 <script src="../lib/qrcode/qrcode.js"></script>
+<script src="../js/pdf-texte.js"></script>
 <script src="../js/plan-acces.js"></script>
 <script src="../js/page-garde.js"></script>
 <script src="../js/modules.js"></script>
@@ -3462,6 +3463,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (i) doc.addPage();
       if (pg.pleinePage) doc.addImage(pg.img, "JPEG", 0, 0, 210, 297);
       else doc.addImage(pg.img, "JPEG", 10, 10, 190, pg.hMm);
+      // Texte invisible (fiche prépa, plan d'accès) : copiable aussi dans le dossier papier
+      if (pg.calque && window.FTSPdfTexte) FTSPdfTexte.ecrire(doc, pg.calque.textes, pg.calque);
     });
     doc.setProperties({ title: `${code} - Dossier papier` });
     return { blob: doc.output("blob"), pages };
@@ -3827,6 +3830,9 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       afficherFiche(page);
       await Promise.all([...page.querySelectorAll("img")].map((im) => (im.complete ? null : new Promise((ok) => { im.onload = im.onerror = ok; }))));
+      // Texte relevé avant la photo : réécrit en texte invisible pour pouvoir le copier (10/12/2026)
+      const textes = window.FTSPdfTexte ? FTSPdfTexte.releverDom(page) : [];
+      const largeurPx = page.offsetWidth;
       const canvas = await html2canvas(page, { scale: 3, backgroundColor: "#ffffff", logging: false, width: page.offsetWidth, windowWidth: Math.max(document.documentElement.clientWidth, 1200) });
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
@@ -3847,8 +3853,12 @@ document.addEventListener("DOMContentLoaded", () => {
         img = feuille.toDataURL("image/jpeg", 0.92);
         hMm = H;
       }
-      pagesPdf.push({ img, hMm });
+      // Fiche réduite pour tenir sur une page : le texte suit la même réduction, centré
+      const k = hMm < hauteurMm ? hMm / hauteurMm : 1;
+      const calque = { textes, mmParPx: (L / largeurPx) * k, x0: M + (L - L * k) / 2, y0: M };
+      pagesPdf.push({ img, hMm, calque });
       doc.addImage(img, "JPEG", M, M, L, Math.min(H, hMm));
+      if (window.FTSPdfTexte) FTSPdfTexte.ecrire(doc, textes, calque);
       doc.setProperties({ title: `${code} - Fiche de préparation${estBattu() ? " battu" : estPieux() ? " pieux" : ""} - Indice ${indice}` });
       return doc.output("blob");
     } finally {

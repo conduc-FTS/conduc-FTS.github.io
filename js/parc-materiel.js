@@ -533,6 +533,22 @@ const FTSParc = (() => {
     const k = sansAccent(nom);
     return etat.machines.find((m) => sansAccent(m.nom) === k) || null;
   }
+  /**
+   * Nom tapé à la main par le chef → machine du parc, si elle est reconnue sans
+   * ambiguïté (10/12/2026) : « MECBO 2 » = MECBO N°2, « P135 » = P135 N°1
+   * (seule P135 du parc), « T41 » = rien (N°1 et N°2 existent).
+   */
+  function parNomApproche(nom) {
+    const k = (s) => sansAccent(s).replace(/N°/g, "").replace(/[^A-Z0-9]/g, "");
+    const base = (s) => k(sansAccent(s).replace(/\s*N°\s*\d+\s*$/, ""));
+    const t = k(nom);
+    if (t.length < 2) return null;
+    const actives = etat.machines.filter((m) => m.statut === "EN SERVICE");
+    const exact = actives.filter((m) => k(m.nom) === t || k(m.numero) === t);
+    if (exact.length) return exact.length === 1 ? exact[0] : null;
+    const memeBase = actives.filter((m) => base(m.nom) === t);
+    return memeBase.length === 1 ? memeBase[0] : null;
+  }
   /** Machines attitrées à un chef (en service), dans l'ordre du parc */
   function kitDuChef(nomChef, activite) {
     const k = cle(nomChef);
@@ -565,7 +581,7 @@ const FTSParc = (() => {
   return {
     CATEGORIES, STATUTS, CATEGORIES_MASQUEES_RAPPORT, DEFAUT, LOCATION_DEFAUT, DOSSIER, NOM_CLASSEUR,
     charger, creerDepuisListeDeDepart, enregistrer, verifier, publierListeTablette,
-    toutes, location, source, disponibles, autoriseePour, estCategoriePieux, CATEGORIES_MICROPIEUX_SEULES,
+    toutes, location, source, disponibles, autoriseePour, parNomApproche, estCategoriePieux, CATEGORIES_MICROPIEUX_SEULES,
     ACTIVITES, migrer, estForeuse, estForeuseMicropieux, estForeusePieux, parNumero, parNom, kitDuChef, estLocation, libelleComplet,
     resoudreAncienNom, majuscules,
     CATEGORIE_FOREUSE, LONGUEURS_TUBE, PREPA_DEFAUT, nombre, tubesMachine,

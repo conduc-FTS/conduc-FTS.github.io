@@ -1374,8 +1374,12 @@ function appliquerPersonnelDepart() {
 
 function appliquerMaterielPrecedent(prec) {
   const presents = new Set(getMateriel().map((m) => m.numero || m.nom));
-  prec.machines.forEach((m) => {
+  prec.machines.forEach((m0) => {
+    // Machine du parc tapée en location la veille (« MECBO 2 ») : reprise comme machine FTS
+    const reconnue = m0.type === 'LOC' && FTSParc.parNomApproche ? FTSParc.parNomApproche(m0.nom) : null;
+    const m = reconnue ? { numero: reconnue.numero, nom: reconnue.nom, type: 'FTS' } : m0;
     if (presents.has(m.numero || m.nom)) return;
+    presents.add(m.numero || m.nom);
     // Chantier mixte : pas de machine micropieux reprise dans un rapport pieux (et inversement)
     const duParc = m.type !== 'LOC' && m.numero ? FTSParc.parNumero(m.numero) : null;
     if (duParc && !FTSParc.autoriseePour(duParc, ACTIVITE)) return;
@@ -1520,7 +1524,8 @@ function choisirLocation() {
   const nom = document.getElementById('pkLoc').value.trim().toUpperCase();
   if (!nom) { document.getElementById('pkLoc').focus(); return; }
   // Un nom du parc FTS tapé ici reste une machine FTS (pas de doublon de nom)
-  const duParc = FTSParc.parNom(nom);
+  // « MECBO 2 », « P135 » tapés à la main = la machine FTS du parc (10/12/2026)
+  const duParc = FTSParc.parNom(nom) || (FTSParc.parNomApproche && FTSParc.parNomApproche(nom));
   appliquerChoix(duParc ? { numero: duParc.numero, nom: duParc.nom, type: 'FTS' } : { numero: '', nom, type: 'LOC' });
 }
 

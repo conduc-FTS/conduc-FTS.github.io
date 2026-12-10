@@ -34,9 +34,9 @@ const FTSStats = (() => {
   let enCours = null;
   let onglet = "vr";
   let periode = "annee";
-  // Métiers affichés (le rapport journalier pieux n'existe pas encore)
+  // Métiers affichés (pieux : production lue dans l'onglet Px depuis le 10/12/2026)
   const METIERS = [["Micropieux", "Micropieux"], ["Battage", "Battage"], ["Pieux", "Pieux"]];
-  const METIERS_A_VENIR = ["Pieux"];
+  const METIERS_A_VENIR = [];
   let metiers = new Set(["Micropieux", "Battage"]);
   let derniereErreur = "";
 
@@ -127,12 +127,13 @@ const FTSStats = (() => {
           FTSDrive.migrerMontants(aMigrer).catch((e) => console.warn("Migration des montants (archives) :", e));
           const manquants = archives.filter((a) => !cache.ids[a.id]);
           if (manquants.length) {
-            const suivis = await FTSSheets.chargerDonneesSupervision(manquants.map((a) => ({ id: a.id, name: a.name })));
+            // meta transmis : l'onglet Px est lu pour les chantiers pieux
+            const suivis = await FTSSheets.chargerDonneesSupervision(manquants.map((a) => ({ id: a.id, name: a.name, meta: FTSDrive.parseMetadonnees(a.description) })));
             const pa = await FTSSheets.lirePannesArrets(suivis);
             manquants.forEach((a, i) => {
               const s = suivis[i] || {};
               if (s.erreur) return; // on réessaiera la prochaine fois
-              cache.ids[a.id] = { name: a.name, meta: FTSDrive.parseMetadonnees(a.description), materiel: s.materiel || [], production: s.production || [], personnel: s.personnel || [], pannes: (pa[a.id] || {}).pannes || [], arrets: (pa[a.id] || {}).arrets || [] };
+              cache.ids[a.id] = { name: a.name, meta: FTSDrive.parseMetadonnees(a.description), materiel: s.materiel || [], production: s.production || [], px: s.px || [], personnel: s.personnel || [], pannes: (pa[a.id] || {}).pannes || [], arrets: (pa[a.id] || {}).arrets || [] };
             });
           }
           const garder = new Set(archives.map((a) => a.id));
@@ -143,7 +144,7 @@ const FTSStats = (() => {
         const pa = connecte ? await FTSSheets.lirePannesArrets((d.suivis || []).filter((x) => x && termines.has(x.id))) : {};
         const actifs = d.chantiers.map((c, i) => {
           const s = d.suivis[i] || {};
-          return { id: c.id, name: c.name, meta: c.meta || {}, materiel: s.materiel || [], production: s.production || [], personnel: s.personnel || [], pannes: (pa[c.id] || {}).pannes || [], arrets: (pa[c.id] || {}).arrets || [], archive: false };
+          return { id: c.id, name: c.name, meta: c.meta || {}, materiel: s.materiel || [], production: s.production || [], px: s.px || [], personnel: s.personnel || [], pannes: (pa[c.id] || {}).pannes || [], arrets: (pa[c.id] || {}).arrets || [], archive: false };
         });
         const vus = new Set(actifs.map((c) => c.id));
         // Montants : toujours ceux du classeur Marchés (encadrement)
@@ -171,11 +172,16 @@ const FTSStats = (() => {
       + (tech.includes("Battage") ? Number(meta.battagePrevus || (!tech.includes("Micropieux") ? meta.micropieuxPrevus : 0)) || 0 : 0);
     const avenants = Array.isArray(meta.avenants) ? meta.avenants : [];
     const avMpx = avenants.reduce((s, a) => s + (Number(a.mpx) || 0), 0);
-    const prevu = prevuPrincipal + avMpx;
+    // Pieux (10/12/2026) : production de l'onglet Px. Chantier pieux seul = c'est sa
+    // production principale ; chantier mixte = chiffres pieux à part (jamais mélangés).
+    const aPx = tech.includes("Pieux");
+    const pxSeul = aPx && !mp;
+    const prodPx = aPx && FTSSheets.productionDepuisPx ? FTSSheets.productionDepuisPx(c.px || []).filter((r) => parseFR(r[0])) : [];
+    const prevu = pxSeul ? (Number(meta.pieuxPrevus) || 0) + avMpx : prevuPrincipal + avMpx;
     const joursVendus = (Number(meta.dureeChantier) || 0) + avenants.reduce((s, a) => s + (Number(a.jours) || 0), 0);
     const montant = (Number(meta.montantVendu) || 0) + avenants.reduce((s, a) => s + (Number(a.montant) || 0), 0);
 
-    const prod = (c.production || []).filter((r) => parseFR(r[0]));
+    const prod = pxSeul ? prodPx : (c.production || []).filter((r) => parseFR(r[0]));
     const dates = [...new Set(prod.map((r) => r[0]))].sort((a, b) => parseFR(a) - parseFR(b));
     const jours = dates.length;
     const realise = prod.reduce((s, r) => s + nb(r[1]), 0);
@@ -195,8 +201,13 @@ const FTSStats = (() => {
     const chefs = [...new Set(prod.map((r) => String(r[4] || "").trim()).filter(Boolean))];
     const pannes = (c.pannes || []).filter((r) => parseFR(r[0])).map((r) => ({ d: parseFR(r[0]), ds: r[0], quoi: String(r[1] || "").trim() || "—", h: nb(r[2]), obs: r[3] || "", atelier: r[4] || "", cat: "panne" }));
     const arrets = (c.arrets || []).filter((r) => parseFR(r[0])).map((r) => ({ d: parseFR(r[0]), ds: r[0], quoi: String(r[1] || "").trim() || "Arrêt", h: nb(r[2]), obs: r[3] || "", atelier: r[4] || "", cat: categorieArret(r[1]) }));
+    const joursPx = new Set(prodPx.map((r) => r[0])).size;
+    const px = aPx ? {
+      jours: joursPx, realise: prodPx.reduce((s, r) => s + nb(r[1]), 0), ml: prodPx.reduce((s, r) => s + nb(r[2]), 0),
+      prevu: (Number(meta.pieuxPrevus) || 0) + (pxSeul ? avMpx : 0), joursVendus: pxSeul ? joursVendus : 0,
+    } : null;
     return {
-      ...c, meta, tech, mp, prevu, avMpx, nbAvenants: avenants.length, joursVendus, montant, prod, dates, jours, realise, ml,
+      ...c, meta, tech, mp, aPx, px, prevu, avMpx, nbAvenants: avenants.length, joursVendus, montant, prod, dates, jours, realise, ml,
       termine, etat, cadR, cadV, projetes, ecart, caProduit, caJour, ecartMpx, chefs, evts: [...pannes, ...arrets],
       lMoy: realise ? ml / realise : null,
       premier: dates.length ? parseFR(dates[0]) : null,
@@ -208,7 +219,7 @@ const FTSStats = (() => {
   // rapport, dont le dernier rapport tombe dans la période choisie.
   function chantiersFiltres() {
     const b = bornes();
-    return jeu.chantiers.filter((c) => c.mp && c.etat === "termine" && c.jours && c.tech.some((t) => metiers.has(t)) && (!b[0] || dansPeriode(c.dernier, b)));
+    return jeu.chantiers.filter((c) => (c.mp || c.aPx) && c.etat === "termine" && c.jours && c.tech.some((t) => metiers.has(t)) && (!b[0] || dansPeriode(c.dernier, b)));
   }
 
   // ─── Montage ─────────────────────────────────────────────────
@@ -283,7 +294,7 @@ const FTSStats = (() => {
   function bandeauCouverture() {
     if (!jeu) return "";
     const b = bornes();
-    const tous = jeu.chantiers.filter((c) => c.mp && c.etat === "termine" && c.tech.some((t) => metiers.has(t)) && (!b[0] || !c.dernier || dansPeriode(c.dernier, b)));
+    const tous = jeu.chantiers.filter((c) => (c.mp || c.aPx) && c.etat === "termine" && c.tech.some((t) => metiers.has(t)) && (!b[0] || !c.dernier || dansPeriode(c.dernier, b)));
     const L = chantiersFiltres();
     if (!tous.length) return "";
     const sansRapport = tous.length - L.length;
@@ -321,11 +332,13 @@ const FTSStats = (() => {
 
     // Cadence par métier : jamais mélangée entre métiers
     const lignesMetier = [...metiers].map((m) => {
-      const cs = L.filter((c) => c.tech.includes(m));
-      const cmp = cs.filter((c) => c.prevu && c.joursVendus);
-      const j = cs.reduce((s, c) => s + c.jours, 0), r = cs.reduce((s, c) => s + c.realise, 0), ml = cs.reduce((s, c) => s + c.ml, 0);
-      const cadV = cmp.length ? cmp.reduce((s, c) => s + c.prevu, 0) / cmp.reduce((s, c) => s + c.joursVendus, 0) : null;
-      const cadRc = cmp.length ? cmp.reduce((s, c) => s + c.realise, 0) / cmp.reduce((s, c) => s + c.jours, 0) : null;
+      // Pieux : chiffres de l'onglet Px (chantier mixte : seulement sa part pieux)
+      const v = (c) => (m === "Pieux" ? c.px : c);
+      const cs = L.filter((c) => c.tech.includes(m) && v(c));
+      const cmp = cs.filter((c) => v(c).prevu && v(c).joursVendus && v(c).jours);
+      const j = cs.reduce((s, c) => s + v(c).jours, 0), r = cs.reduce((s, c) => s + v(c).realise, 0), ml = cs.reduce((s, c) => s + v(c).ml, 0);
+      const cadV = cmp.length ? cmp.reduce((s, c) => s + v(c).prevu, 0) / cmp.reduce((s, c) => s + v(c).joursVendus, 0) : null;
+      const cadRc = cmp.length ? cmp.reduce((s, c) => s + v(c).realise, 0) / cmp.reduce((s, c) => s + v(c).jours, 0) : null;
       const ecart = cadV && cadRc != null ? (cadRc / cadV - 1) * 100 : null;
       const mixtes = cs.filter((c) => c.tech.filter((t) => metiers.has(t)).length > 1).length;
       if (!cs.length) return `<tr><td><b>${m}</b></td><td class="r">0</td><td class="r st-mut">—</td><td class="r st-mut">—</td><td class="r st-mut">—</td><td class="r st-mut">—</td><td class="r st-mut">pas encore de chantier terminé</td></tr>`;
@@ -335,12 +348,15 @@ const FTSStats = (() => {
     }).join("");
     const cad = `<section class="st-card"><div class="st-ch"><h2>Cadence par métier</h2><span class="s">vendue / réalisée, jamais mélangées entre métiers</span></div>
       <div class="st-scroll"><table class="st-tbl"><thead><tr><th>Métier</th><th class="r">Chantiers</th><th class="r">Long. moy.</th><th class="r">Vendue</th><th class="r">Réalisée</th><th class="r">Réalisée (ml)</th><th class="r">Écart</th></tr></thead><tbody>${lignesMetier}</tbody></table></div>
-      <div class="st-note">Cadence vendue = micropieux vendus ÷ jours vendus (marché + avenants), sur les chantiers où les deux sont renseignés ; l'écart compare ces mêmes chantiers. Le mètre par jour permet de comparer des chantiers de longueurs différentes. Un chantier mixte compte dans chacun de ses métiers ; tant que le rapport ne sépare pas le battage, sa production est comptée en micropieux.</div></section>`;
+      <div class="st-note">Cadence vendue = micropieux (ou pieux) vendus ÷ jours vendus (marché + avenants), sur les chantiers où les deux sont renseignés ; l'écart compare ces mêmes chantiers. Le mètre par jour permet de comparer des chantiers de longueurs différentes. Un chantier mixte compte dans chacun de ses métiers ; tant que le rapport ne sépare pas le battage, sa production est comptée en micropieux.</div></section>`;
 
-    const tot = { mpx: L.reduce((s, c) => s + c.realise, 0), ml: L.reduce((s, c) => s + c.ml, 0), j: L.reduce((s, c) => s + c.jours, 0) };
+    // Volume : jamais un total micropieux + pieux. Pieux seul coché → pieux ; sinon micropieux (part pieux des mixtes exclue)
+    const pxSeulCoche = metiers.size === 1 && metiers.has("Pieux");
+    const LV = pxSeulCoche ? L.map((c) => c.px).filter(Boolean) : L.filter((c) => c.mp);
+    const tot = { mpx: LV.reduce((s, c) => s + c.realise, 0), ml: LV.reduce((s, c) => s + c.ml, 0), j: LV.reduce((s, c) => s + c.jours, 0) };
     const vol = `<section class="st-card"><div class="st-ch"><h2>Volume réalisé</h2><span class="s">métiers cochés · période choisie</span></div>
       <div class="st-cb"><div class="st-vr st-vr2">
-        <div><div class="l">Micropieux</div><div class="n"><b>${fmt(tot.mpx)}</b></div></div>
+        <div><div class="l">${pxSeulCoche ? "Pieux" : "Micropieux"}</div><div class="n"><b>${fmt(tot.mpx)}</b></div></div>
         <div><div class="l">Mètres forés</div><div class="n"><b>${fmt(tot.ml)}</b> ml</div></div>
         <div><div class="l">Jours de chantier</div><div class="n"><b>${fmt(tot.j)}</b> j</div></div>
         <div><div class="l">CA vendu au mètre</div><div class="n">${mlCa ? `<b>${fmt(ca / mlCa)}</b> €/ml` : '<b class="st-mut">—</b>'}</div></div>

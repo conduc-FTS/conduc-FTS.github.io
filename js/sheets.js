@@ -572,8 +572,9 @@ const FTSSheets = (() => {
    * lecture groupée : Matériel, Production, Personnel, Pannes, Arrêts
    * (lignes brutes, dans l'ordre des colonnes des onglets).
    */
-  async function lireSuiviDetail(chantierFolderId, chantierName) {
-    const onglets = [ONGLET_MATERIEL, ONGLET_PRODUCTION, ONGLET_PERSONNEL, ONGLET_PANNES, ONGLET_ARRETS];
+  async function lireSuiviDetail(chantierFolderId, chantierName, avecPx) {
+    // avecPx : chantier avec l'activité Pieux → onglet Px lu aussi (10/12/2026)
+    const onglets = [ONGLET_MATERIEL, ONGLET_PRODUCTION, ONGLET_PERSONNEL, ONGLET_PANNES, ONGLET_ARRETS, ...(avecPx ? [ONGLET_PX] : [])];
     const ranges = onglets.map((o) => "ranges=" + encodeURIComponent(`${o}!A2:Z`)).join("&");
     // Identifiant mémorisé (Vue d'ensemble déjà ouverte) : lecture directe,
     // sans recherche Drive ni vérification des onglets.
@@ -594,7 +595,34 @@ const FTSSheets = (() => {
     } else {
       v = await Promise.all(onglets.map((o) => lireOnglet(spreadsheetId, o).catch(() => [])));
     }
-    return { spreadsheetId, materiel: v[0] || [], production: v[1] || [], personnel: v[2] || [], pannes: v[3] || [], arrets: v[4] || [] };
+    return { spreadsheetId, materiel: v[0] || [], production: v[1] || [], personnel: v[2] || [], pannes: v[3] || [], arrets: v[4] || [], px: v[5] || [] };
+  }
+
+  /**
+   * Onglet Px (rapport pieux) → lignes au format de l'onglet Production
+   * [Date, Nb pieux, Longueur totale, Longueur moyenne, Chef, Atelier], une par
+   * date et atelier (10/12/2026). Un pieu repris un autre jour (reforage) n'est
+   * compté qu'une fois, le jour où il apparaît pour la première fois ; ses mètres
+   * forés comptent chaque jour où il est foré.
+   */
+  function productionDepuisPx(px) {
+    const num = (v) => { const n = parseFloat(String(v == null ? "" : v).replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+    const lignes = (px || []).filter((r) => r && parseDateFR(r[0]) && String(r[1] || "").trim())
+      .map((r, i) => ({ r, i, d: parseDateFR(r[0]) })).sort((a, b) => a.d - b.d || a.i - b.i);
+    const vus = new Set(), parJour = new Map();
+    lignes.forEach(({ r }) => {
+      const at = String(r[12] || "").trim();
+      const k = r[0] + "|" + at;
+      const g = parJour.get(k) || { date: r[0], at, nb: 0, ml: 0 };
+      const rep = String(r[1]).toUpperCase().replace(/\s+/g, "");
+      if (!vus.has(rep)) { vus.add(rep); g.nb++; }
+      g.ml += num(r[4]);
+      parJour.set(k, g);
+    });
+    return [...parJour.values()].map((g) => {
+      const ml = Math.round(g.ml * 100) / 100;
+      return [g.date, g.nb, ml, g.nb ? Math.round((ml / g.nb) * 100) / 100 : 0, g.at, g.at];
+    });
   }
 
   /**
@@ -770,23 +798,26 @@ const FTSSheets = (() => {
     // 2) Lecture des 3 onglets utiles, 8 chantiers à la fois maximum
     //    (fetchAvecRetry absorbe les 429 éventuels).
     const ONGLETS = [ONGLET_MATERIEL, ONGLET_PRODUCTION, ONGLET_PERSONNEL];
+    // Chantier avec l'activité Pieux : l'onglet Px est lu aussi (10/12/2026)
+    const avecPx = (c) => !!(c.meta && window.FTSDrive && FTSDrive.techniquesChantier && FTSDrive.techniquesChantier(c.meta).includes("Pieux"));
     async function lireChantier(c) {
       const id = memo.ids[c.id];
-      const vide = { id: c.id, spreadsheetId: null, materiel: [], production: [], personnel: [] };
+      const vide = { id: c.id, spreadsheetId: null, materiel: [], production: [], personnel: [], px: [] };
       if (!id) return vide;
-      const ranges = ONGLETS.map((o) => "ranges=" + encodeURIComponent(`${o}!A2:Z`)).join("&");
+      const px = avecPx(c);
+      const ranges = (px ? [...ONGLETS, ONGLET_PX] : ONGLETS).map((o) => "ranges=" + encodeURIComponent(`${o}!A2:Z`)).join("&");
       const res = await fetchAvecRetry(`${API_BASE}/${id}/values:batchGet?${ranges}`, { headers: authHeader() });
       if (res.ok) {
         const data = await res.json();
         const v = (data.valueRanges || []).map((r) => r.values || []);
-        return { ...vide, spreadsheetId: id, materiel: v[0] || [], production: v[1] || [], personnel: v[2] || [] };
+        return { ...vide, spreadsheetId: id, materiel: v[0] || [], production: v[1] || [], personnel: v[2] || [], px: v[3] || [] };
       }
       // Classeur supprimé / plus partagé : l'identifiant mémorisé est périmé
       if (res.status === 404 || res.status === 403) return { ...vide, perime: true };
       // Un ancien classeur sans l'un des onglets fait échouer tout le
       // batchGet : on relit alors onglet par onglet, sans bloquer.
-      const [materiel, production, personnel] = await Promise.all(ONGLETS.map((o) => lireOnglet(id, o).catch(() => [])));
-      return { ...vide, spreadsheetId: id, materiel, production, personnel };
+      const [materiel, production, personnel, pxL] = await Promise.all((px ? [...ONGLETS, ONGLET_PX] : ONGLETS).map((o) => lireOnglet(id, o).catch(() => [])));
+      return { ...vide, spreadsheetId: id, materiel, production, personnel, px: pxL || [] };
     }
 
     async function lireTous(liste) {
@@ -1104,6 +1135,7 @@ const FTSSheets = (() => {
     const spreadsheetId = await getOuCreerClasseurSuivi(chantierFolderId, chantierName);
     await Promise.all([
       ONGLET_MATERIEL, ONGLET_PERSONNEL, ONGLET_PRODUCTION, ONGLET_PIEUX, ONGLET_HORAIRES, ONGLET_PANNES, ONGLET_ARRETS,
+      ONGLET_PX, ONGLET_BETON, ONGLET_DEBLAIS, // rapport pieux (onglets absents : rien à faire)
     ].map((onglet) => supprimerLignesDate(spreadsheetId, onglet, dateAffichage, atelier)));
   }
 
@@ -1346,6 +1378,7 @@ const FTSSheets = (() => {
     avancementChantier,
     getOuCreerClasseurSuivi,
     enregistrerDonneesRapport,
+    productionDepuisPx,
     lirePassagesPx, lireMaterielSansCreer, lirePersonnelSansCreer,
     lireSuiviComplet,
     lireSuiviDetail,

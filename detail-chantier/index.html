@@ -292,10 +292,12 @@ document.addEventListener("DOMContentLoaded", () => {
           window.FTSParc ? FTSParc.charger({ rapide: true }).catch(() => {}) : null,
           window.FTSPersonnel ? FTSPersonnel.charger({ rapide: true }).catch(() => {}) : null,
         ]);
-        const [meta, suivi] = await Promise.all([
-          FTSDrive.getMetadonneesChantier(chantierId),
-          FTSSheets.lireSuiviDetail(chantierId, chantierName),
-        ]);
+        // Onglet Px lu si le chantier a l'activité Pieux : connue par le cache de la
+        // Vue d'ensemble, sinon on lit d'abord les infos du chantier (10/12/2026)
+        const metaPromesse = FTSDrive.getMetadonneesChantier(chantierId);
+        const metaConnue = donnees && donnees.meta ? donnees.meta : await metaPromesse;
+        const avecPx = FTSDrive.techniquesChantier(metaConnue || {}).includes("Pieux");
+        const [meta, suivi] = await Promise.all([metaPromesse, FTSSheets.lireSuiviDetail(chantierId, chantierName, avecPx)]);
         donnees = { meta, suivi, complet: true };
         afficherTout();
         $("dcStatus").textContent = "";
@@ -328,7 +330,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!ch || !su) return null;
     return {
       meta: ch.meta || {},
-      suivi: { spreadsheetId: su.spreadsheetId || null, materiel: su.materiel || [], production: su.production || [], personnel: su.personnel || [], pannes: [], arrets: [] },
+      suivi: { spreadsheetId: su.spreadsheetId || null, materiel: su.materiel || [], production: su.production || [], personnel: su.personnel || [], px: su.px || [], pannes: [], arrets: [] },
       complet: false,
     };
   }
@@ -339,7 +341,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const i = (d.suivis || []).findIndex((x) => x && x.id === chantierId);
     if (!ch || i < 0) return;
     ch.meta = meta;
-    d.suivis[i] = { ...d.suivis[i], spreadsheetId: suivi.spreadsheetId, materiel: suivi.materiel, production: suivi.production, personnel: suivi.personnel };
+    d.suivis[i] = { ...d.suivis[i], spreadsheetId: suivi.spreadsheetId, materiel: suivi.materiel, production: suivi.production, personnel: suivi.personnel, px: suivi.px || [] };
     try { localStorage.setItem(CLE_CACHE_SUP, JSON.stringify(d)); } catch (e) {}
   }
 
@@ -349,7 +351,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const tech = FTSDrive.techniquesChantier(meta);
     const aMpx = tech.includes("Micropieux") || tech.includes("Battage");
     const unite = aMpx ? "Mpx" : "Pieux";
-    const prod = suivi.production.filter((r) => parseFR(r[0]));
+    // Chantier pieux seul : production lue dans l'onglet Px (10/12/2026)
+    const source = !aMpx && tech.includes("Pieux") && FTSSheets.productionDepuisPx ? FTSSheets.productionDepuisPx(suivi.px || []) : suivi.production;
+    const prod = source.filter((r) => parseFR(r[0]));
     const dates = [...new Set(prod.map((r) => r[0]))].sort((a, b) => parseFR(a) - parseFR(b));
     const jours = dates.length;
     const realise = prod.reduce((s, r) => s + nb(r[1]), 0);
@@ -731,6 +735,11 @@ document.addEventListener("DOMContentLoaded", () => {
     $("rapportsBody").innerHTML = html + `<tr class="tot"><td class="c-date">Total</td><td class="c-eq">${c.jours} jour${c.jours > 1 ? "s" : ""} de rapport${c.prod.length > c.jours ? ` · ${c.prod.length} rapports` : ""}</td><td class="r c-mpx">${fmt(c.realise)}</td><td class="r c-ml">${fmt(c.ml, 1)} m</td><td class="r c-moy">${c.realise ? fmt(c.ml / c.realise, 1) + " m" : "—"}</td><td class="r c-h">${fmt(c.heures)} h</td><td class="c-ev">${perdu ? fmt(perdu, 1) + " h perdues" : "—"}</td><td></td></tr>`;
   }
 
+  /** Chantier pieux seul : ses rapports s'appellent « Rapport journalier PIEUX » (10/12/2026) */
+  function activitePdf() {
+    const t = donnees && donnees.meta ? FTSDrive.techniquesChantier(donnees.meta) : [];
+    return t.includes("Pieux") && !t.includes("Micropieux") && !t.includes("Battage") ? "PIEUX" : "";
+  }
   async function ouvrirPdf(btn) {
     const { date, atelier } = btn.dataset;
     const [j, m, a] = date.split("/");
@@ -739,12 +748,12 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.disabled = true;
     try {
       const { id: dossier } = await FTSDrive.getDossierModuleChantier(code, "RAPPORT JOURNALIER");
-      const noms = [...new Set([FTSSheets.nomFichierRapport(iso, code, atelier || ""), `${iso}_Rapport journalier_${code}.pdf`])];
+      const noms = [...new Set([FTSSheets.nomFichierRapport(iso, code, atelier || "", activitePdf()), FTSSheets.nomFichierRapport(iso, code, atelier || ""), `${iso}_Rapport journalier_${code}.pdf`])];
       let f = null;
       for (const n of noms) { const r = await FTSDrive.findFilesExact(n, dossier); if (r.length) { f = r[0]; break; } }
       if (!f) {
         const tous = await FTSDrive.listFilesInFolder(dossier);
-        f = tous.find((x) => x.name.startsWith(`${iso}_Rapport journalier_${code}`)) || null;
+        f = tous.find((x) => x.name.startsWith(`${iso}_Rapport journalier${activitePdf() ? " PIEUX" : ""}_${code}`)) || null;
       }
       if (!f) { if (fen) fen.close(); FTSShell.toast("PDF introuvable dans le dossier RAPPORT JOURNALIER."); return; }
       const url = f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`;
@@ -770,7 +779,7 @@ document.addEventListener("DOMContentLoaded", () => {
       await FTSSheets.supprimerRapportDate(chantierId, chantierName, dateAffichage, atelier || "");
       const [j, m, a] = dateAffichage.split("/");
       const dateISO = `${a}-${m}-${j}`;
-      const nomsPossibles = [...new Set([FTSSheets.nomFichierRapport(dateISO, code, atelier || ""), `${dateISO}_Rapport journalier_${code}.pdf`])];
+      const nomsPossibles = [...new Set([FTSSheets.nomFichierRapport(dateISO, code, atelier || "", activitePdf()), `${dateISO}_Rapport journalier${activitePdf() ? " PIEUX" : ""}_${code}.pdf`])];
       const { id: rapportsFolderId } = await FTSDrive.getDossierModuleChantier(code, "RAPPORT JOURNALIER");
       for (const nf of (atelier ? nomsPossibles.slice(0, 1) : nomsPossibles)) {
         const fichiers = await FTSDrive.findFilesExact(nf, rapportsFolderId);

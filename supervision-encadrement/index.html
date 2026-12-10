@@ -1148,9 +1148,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const aujourdhui = jourSeul(new Date());
 
     return d.chantiers.map((c, i) => {
-      const s = d.suivis[i] || { materiel: [], production: [], personnel: [] };
+      const s0 = d.suivis[i] || { materiel: [], production: [], personnel: [] };
       const meta = c.meta || {};
       const tech = FTSDrive.techniquesChantier(meta);
+      // Pieux (10/12/2026) : production lue dans l'onglet Px. Chantier pieux seul :
+      // elle remplace Production (chef, jours, dernier rapport) ; chantier mixte :
+      // compteur Pieux à part, jamais mélangé aux Mpx.
+      const prodPx = aPieux(tech) && FTSSheets.productionDepuisPx ? FTSSheets.productionDepuisPx(s0.px || []) : [];
+      const pieuxSeul = aPieux(tech) && !aMpx(tech);
+      const s = pieuxSeul ? { ...s0, production: prodPx } : s0;
+      const pxFaits = prodPx.reduce((t, r) => t + (Number(r[1]) || 0), 0);
+      const pxSemaine = prodPx.filter((r) => dansSemaine(r[0])).reduce((t, r) => t + (Number(r[1]) || 0), 0);
       const resume = FTSSheets.calculerResume(s.materiel, s.production);
       const spaceIdx = c.name.search(/\s/);
       const code = spaceIdx > 0 ? c.name.slice(0, spaceIdx) : c.name;
@@ -1192,7 +1200,8 @@ document.addEventListener("DOMContentLoaded", () => {
         statut: resume.derniereMachine ? (resume.derniereMachine.statut || "").toUpperCase() : "",
         machine: resume.derniereMachine ? resume.derniereMachine.nom : "",
         mpx: compteMpx ? (resume.totalMicropieux || 0) : null, prevuMpx,
-        pieuxPrevus: meta.pieuxPrevus || null,
+        pieuxPrevus: ((Number(meta.pieuxPrevus) || 0) + (pieuxSeul ? avMpx : 0)) || null,
+        px: aPieux(tech) ? pxFaits : null, pxSemaine, pxLus: !!(s0.px && s0.px.length),
         jours, duree, enRetard: !termine && !!(duree && jours && jours > duree),
         chef, equipe, chefPrevu: (meta.preparation && meta.preparation.chef) || "", ctx: meta.conducteur || "",
         dernier, ecartJours, ouvresSansRapport,
@@ -1235,6 +1244,11 @@ document.addEventListener("DOMContentLoaded", () => {
     kv("kpiActifs", actifs.length, `${aVenir} à venir${enTravail ? ` · ${enTravail} en travail` : ""}${enPanne ? ` · ${enPanne} en panne` : ""}`);
     const mpxCumul = toutes.filter((c) => FAMILLES[filtreFamille](c.tech)).reduce((t, c) => t + (c.mpx || 0), 0);
     kv("kpiMpx", famille.reduce((t, c) => t + c.mpxSemaine, 0), `cumul : ${mpxCumul} Mpx`);
+    // Pieux (onglet Px, 10/12/2026) : la case s'active dès qu'un rapport pieux existe
+    const avecPx = toutes.filter((c) => FAMILLES[filtreFamille](c.tech) && c.pxLus);
+    $("kpiPieux").classList.toggle("avenir", !avecPx.length);
+    if (avecPx.length) kv("kpiPieux", famille.reduce((t, c) => t + (c.pxSemaine || 0), 0), `cumul : ${avecPx.reduce((t, c) => t + (c.px || 0), 0)} pieux`);
+    else kv("kpiPieux", "—", "rapport pieux à venir");
     const retard = actifs.filter((c) => c.enRetard).length;
     kv("kpiRetard", retard);
     $("kpiRetard").classList.toggle("alert", retard > 0);
@@ -1273,7 +1287,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const deux = aMpx(c.tech) && aPieux(c.tech);
     if (aMpx(c.tech) && filtreFamille !== "px") parts.push(barre(c.mpx || 0, c.prevuMpx, deux ? "Mpx" : "", false));
     if (aPieux(c.tech) && filtreFamille !== "mp" && filtreFamille !== "bt") {
-      parts.push(`<div class="sv-prog"><div class="n"><span>${deux ? "<em>Pieux</em>" : ""}<span class="sv-avenir">rapport pieux à venir${c.pieuxPrevus ? ` · ${c.pieuxPrevus} prévus` : ""}</span></span></div></div>`);
+      if (c.pxLus || (!aMpx(c.tech) && c.jours)) parts.push(barre(c.px || 0, c.pieuxPrevus, deux ? "Pieux" : "", false));
+      else parts.push(`<div class="sv-prog"><div class="n"><span>${deux ? "<em>Pieux</em>" : ""}<span class="sv-avenir">rapport pieux à venir${c.pieuxPrevus ? ` · ${c.pieuxPrevus} prévus` : ""}</span></span></div></div>`);
     }
     return parts.join("");
   }

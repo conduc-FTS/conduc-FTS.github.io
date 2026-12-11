@@ -112,7 +112,7 @@ const FTSDocsBureau = (() => {
       const m = parId.get((f.parents || [])[0]); const a = m && parId.get((m.parents || [])[0]); const c = a && parId.get((a.parents || [])[0]);
       const date = dateNom(f.name);
       if (!c || !date) return;
-      rapports.push({ chef: c.name.trim(), cleChef: c.name.trim() === CHEF_INCONNU ? CHEF_INCONNU : cle(c.name), date, code: codeDe(f.name), lien: f.webViewLink, nom: f.name });
+      rapports.push({ id: f.id, chef: c.name.trim(), cleChef: c.name.trim() === CHEF_INCONNU ? CHEF_INCONNU : cle(c.name), date, code: codeDe(f.name), lien: f.webViewLink, nom: f.name });
     });
     const annees = [...new Set(ans.map((a) => a.name.trim()).filter((n) => /^\d{4}$/.test(n)))];
     return { rapports, chefsDossiers: chefs.map((c) => c.name.trim()), annees };
@@ -172,7 +172,7 @@ const FTSDocsBureau = (() => {
         const we = [0, 6].includes(new Date(Number(annee), i, j).getDay());
         const rs = m.rapports.filter((r) => r.date === iso);
         const pres = (ctx.presences.get(l.cle) || new Map()).get(iso);
-        if (rs.length) cases += `<div class="dx-j r"><b>${j}</b>${rs.map((r) => `<a href="${esc(r.lien)}" target="_blank" rel="noopener" title="${esc(r.nom)}">📄 ${esc(r.code || "rapport")}</a>`).join("")}</div>`;
+        if (rs.length) cases += `<div class="dx-j r"><b>${j}</b>${rs.map((r) => `<a href="${esc(r.lien)}" target="_blank" rel="noopener" data-pdf="${esc(r.id)}" title="${esc(r.nom)}">📄 ${esc(r.code || "rapport")}</a>`).join("")}</div>`;
         else if (pres) cases += `<div class="dx-j f"><b>${j}</b>renfort${pres.size ? " · " + esc([...pres].join(", ")) : ""}</div>`;
         else cases += `<div class="dx-j${we ? " we" : ""}"><b>${j}</b></div>`;
       }
@@ -234,7 +234,7 @@ const FTSDocsBureau = (() => {
     const nomCh = (c) => (c ? esc(ctx.codes[c] || c) : '<span class="dx-sub">—</span>');
     const entete = { interimaires: ["Date", "Personne", "Chantier", ""], securite: ["Mis à jour", "Chantier", "Fichier", ""], materiel: ["Date", "Machine", "Chantier", "Chef", ""] }[o.id];
     const ligne = (it) => {
-      const ouvrir = `<td style="text-align:right"><a class="ad-btn" href="${esc(it.lien)}" target="_blank" rel="noopener">📄 Ouvrir</a></td>`;
+      const ouvrir = `<td style="text-align:right"><a class="ad-btn" href="${esc(it.lien)}" target="_blank" rel="noopener" data-pdf="${esc(it.id)}">📄 Ouvrir</a></td>`;
       if (o.id === "interimaires") return `<tr><td>${frDeIso(it.date)}</td><td><b>${esc(it.personne)}</b></td><td>${nomCh(it.code)}</td>${ouvrir}</tr>`;
       if (o.id === "securite") return `<tr><td>${frDeIso(it.date)}</td><td><b>${nomCh(it.code)}</b></td><td class="dx-sub">${esc(it.nom)}</td>${ouvrir}</tr>`;
       return `<tr><td>${frDeIso(it.date)}</td><td><b>${esc(it.machine)}</b></td><td>${nomCh(it.code)}</td><td>${esc(titre(it.chef))}</td>${ouvrir}</tr>`;
@@ -253,6 +253,89 @@ const FTSDocsBureau = (() => {
     </div>`;
   }
 
+
+  // ─── Lecteur PDF en fenêtre (au lieu d'un nouvel onglet) ──────────
+  // Le PDF est lu avec le jeton de la Supervision (pas besoin d'être connecté
+  // à Google dans le navigateur) puis affiché par le lecteur PDF du navigateur
+  // (zoom, impression, téléchargement). Ctrl/Cmd + clic ou clic molette
+  // ouvrent toujours le document dans un nouvel onglet, comme avant.
+  // ◀ ▶ (ou flèches du clavier) passent au document précédent / suivant de
+  // la liste affichée ; Échap ou clic à côté ferment la fenêtre.
+  const PV = { liste: [], i: 0, url: null, jeton: 0 };
+  function pvMonter() {
+    let el = document.getElementById("dxPv");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "dxPv"; el.className = "dx-pv"; el.hidden = true;
+    el.innerHTML = `<div class="dx-pv-box" role="dialog" aria-modal="true">
+      <div class="dx-pv-h">
+        <button type="button" class="ad-btn" id="dxPvPrec" title="Document précédent (←)">◀</button>
+        <button type="button" class="ad-btn" id="dxPvSuiv" title="Document suivant (→)">▶</button>
+        <div class="dx-pv-t"><b id="dxPvTitre"></b><span class="dx-sub" id="dxPvSous"></span></div>
+        <a class="ad-btn" id="dxPvTel" download>⬇️ Télécharger</a>
+        <a class="ad-btn" id="dxPvDrive" target="_blank" rel="noopener">↗ Nouvel onglet</a>
+        <button type="button" class="ad-btn" id="dxPvFermer" title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="dx-pv-c" id="dxPvCorps"></div>
+    </div>`;
+    document.body.appendChild(el);
+    el.addEventListener("mousedown", (e) => { if (e.target === el) pvFermer(); });
+    el.querySelector("#dxPvFermer").onclick = pvFermer;
+    el.querySelector("#dxPvPrec").onclick = () => pvAller(-1);
+    el.querySelector("#dxPvSuiv").onclick = () => pvAller(1);
+    document.addEventListener("keydown", (e) => {
+      if (el.hidden) return;
+      if (e.key === "Escape") pvFermer();
+      else if (e.key === "ArrowLeft") pvAller(-1);
+      else if (e.key === "ArrowRight") pvAller(1);
+    });
+    return el;
+  }
+  function pvLiberer() { if (PV.url) { URL.revokeObjectURL(PV.url); PV.url = null; } }
+  function pvFermer() {
+    const el = document.getElementById("dxPv");
+    if (!el || el.hidden) return;
+    el.hidden = true; PV.jeton++;
+    el.querySelector("#dxPvCorps").innerHTML = "";
+    pvLiberer();
+    document.body.style.overflow = "";
+  }
+  function pvAller(pas) {
+    const j = PV.i + pas;
+    if (j < 0 || j >= PV.liste.length) return;
+    PV.i = j; pvAfficher();
+  }
+  async function pvAfficher() {
+    const el = pvMonter(), it = PV.liste[PV.i], q = (s) => el.querySelector(s);
+    const moi = ++PV.jeton;
+    pvLiberer();
+    q("#dxPvTitre").textContent = it.titre || it.nom;
+    q("#dxPvSous").textContent = [it.sous, PV.liste.length > 1 ? `${PV.i + 1} / ${PV.liste.length}` : ""].filter(Boolean).join(" · ");
+    q("#dxPvPrec").disabled = PV.i === 0;
+    q("#dxPvSuiv").disabled = PV.i >= PV.liste.length - 1;
+    q("#dxPvPrec").hidden = q("#dxPvSuiv").hidden = PV.liste.length < 2;
+    q("#dxPvDrive").href = it.lien || `https://drive.google.com/file/d/${encodeURIComponent(it.id)}/view`;
+    const tel = q("#dxPvTel"); tel.hidden = true; tel.removeAttribute("href");
+    q("#dxPvCorps").innerHTML = '<div class="dx-pv-msg">Chargement du PDF…</div>';
+    el.hidden = false; document.body.style.overflow = "hidden";
+    try {
+      const r = await req(`${DRIVE}/files/${encodeURIComponent(it.id)}?alt=media&supportsAllDrives=true`);
+      if (!r.ok) throw new Error(r.status === 404 ? "document introuvable (supprimé ou déplacé ?)" : `Drive a répondu ${r.status}`);
+      const blob = await r.blob();
+      if (moi !== PV.jeton) return;
+      PV.url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+      tel.href = PV.url; tel.download = it.nom || "document.pdf"; tel.hidden = false;
+      q("#dxPvCorps").innerHTML = `<iframe class="dx-pv-f" src="${PV.url}#navpanes=0&view=FitH" title="${esc(it.nom)}"></iframe>`;
+    } catch (e) {
+      if (moi !== PV.jeton) return;
+      q("#dxPvCorps").innerHTML = `<div class="dx-pv-msg">❌ Impossible d'afficher le PDF : ${esc(e.message)}.<br>Utilise « ↗ Nouvel onglet » pour l'ouvrir dans Drive.</div>`;
+    }
+  }
+  function pvOuvrir(liste, i) {
+    if (!liste.length) return;
+    PV.liste = liste; PV.i = Math.max(0, i); pvAfficher();
+  }
+
   // ─── Écran ─────────────────────────────────────────────────────────
   const CSS = `
 .dx-tabs{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}.dx-tab{padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:#fff;font-weight:700;font-size:.85rem;color:#444;cursor:pointer;font-family:inherit}.dx-tab.on{background:#222;color:#fff;border-color:#222}
@@ -268,7 +351,13 @@ const FTSDocsBureau = (() => {
 .dx-j{border:1px solid var(--border);border-radius:8px;padding:5px 6px;font-size:.72rem;background:#fff;min-height:46px;overflow:hidden}.dx-j b{display:block}.dx-j a{display:block;color:#1E5E36;font-weight:700;text-decoration:none;white-space:nowrap}.dx-j a:hover{text-decoration:underline}
 .dx-j.r{border-color:#1E8E4E;background:#F1FAF3}.dx-j.f{border-color:#2457C5;background:#EEF3FD;color:#2457C5}.dx-j.we{background:#F1F2F4;color:#aaa}
 .dx-list{width:100%;border-collapse:collapse;font-size:.85rem}.dx-list td,.dx-list th{padding:9px 14px;border-bottom:1px solid #EEF0F3;text-align:left}.dx-list th{font-size:.68rem;color:var(--text-sub);text-transform:uppercase}.dx-list a.ad-btn{text-decoration:none;color:inherit;display:inline-block}
-.dx-vide{padding:16px 20px;color:var(--text-sub)}`;
+.dx-vide{padding:16px 20px;color:var(--text-sub)}
+.dx-pv{position:fixed;inset:0;z-index:9000;background:rgba(20,22,26,.55);display:flex;align-items:center;justify-content:center;padding:24px}.dx-pv[hidden]{display:none}
+.dx-pv-box{background:#fff;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:min(1100px,100%);height:100%;display:flex;flex-direction:column;overflow:hidden}
+.dx-pv-h{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)}.dx-pv-h .ad-btn{text-decoration:none;color:inherit;white-space:nowrap}.dx-pv-h .ad-btn[hidden]{display:none}.dx-pv-h button:disabled{opacity:.35;cursor:default}
+.dx-pv-t{flex:1;min-width:0;overflow:hidden}.dx-pv-t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.9rem}
+.dx-pv-c{flex:1;background:#525659;position:relative}.dx-pv-f{border:0;width:100%;height:100%;display:block}
+.dx-pv-msg{color:#fff;padding:40px;text-align:center;line-height:1.6}`;
   function css() { if (document.getElementById("dxCss")) return; const s = document.createElement("style"); s.id = "dxCss"; s.textContent = CSS; document.head.appendChild(s); }
 
   async function donneesOnglet(forcer) {
@@ -297,11 +386,36 @@ const FTSDocsBureau = (() => {
     brancher(d, ctx);
   }
 
+
+  /** Clic sur un 📄 : ouvre la fenêtre, avec la liste affichée pour ◀ ▶. */
+  function brancherPdf(d, ctx) {
+    const liens = [...racine.querySelectorAll("a[data-pdf]")];
+    if (!liens.length) return;
+    const o = ONGLETS.find((x) => x.id === onglet);
+    const parId = new Map((onglet === "rapports" ? d.rapports : d.items).map((x) => [x.id, x]));
+    const liste = liens.map((a) => {
+      const x = parId.get(a.dataset.pdf) || { id: a.dataset.pdf, nom: a.title || "document.pdf" };
+      const ch = x.code ? ctx.codes[x.code] || x.code : "";
+      let tt = x.nom, sous = "";
+      if (onglet === "rapports") { tt = `Rapport du ${frDeIso(x.date)}${ch ? " — " + ch : ""}`; sous = x.chef ? titre(x.chef) : ""; }
+      else if (o.id === "interimaires") { tt = `Accueil intérimaire — ${x.personne || x.nom}`; sous = [frDeIso(x.date), ch].filter(Boolean).join(" · "); }
+      else if (o.id === "securite") { tt = `Accueil sécurité — ${ch || x.nom}`; sous = frDeIso(x.date); }
+      else { tt = `Fiche matériel — ${x.machine || x.nom}`; sous = [frDeIso(x.date), ch, titre(x.chef)].filter(Boolean).join(" · "); }
+      return { id: x.id, nom: x.nom, lien: x.lien, titre: tt, sous };
+    });
+    liens.forEach((a, i) => a.addEventListener("click", (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; // nouvel onglet volontaire
+      e.preventDefault();
+      pvOuvrir(liste, i);
+    }));
+  }
+
   function brancher(d, ctx) {
     const $ = (id) => racine.querySelector("#" + id);
     racine.querySelectorAll("[data-onglet]").forEach((b) => (b.onclick = () => { onglet = b.dataset.onglet; selection = null; Object.assign(filtres, { chantier: "", mois: "", machine: "", texte: "" }); rendre(); }));
     if ($("dxMaj")) $("dxMaj").onclick = () => rendre(true);
     if (!d) return;
+    brancherPdf(d, ctx);
     if ($("dxAnnee")) $("dxAnnee").onchange = (e) => { annee = e.target.value; selection = null; rendre(); };
     if ($("dxExport")) $("dxExport").onclick = () => exporterRapports(d, ctx);
     if ($("dxFermer")) $("dxFermer").onclick = () => { selection = null; rendre(); };

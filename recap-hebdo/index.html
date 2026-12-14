@@ -293,7 +293,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setInterval(majTexte, 30000);
 
   function remplirListes() {
-    if (window.FTSParc) $("dlMachines").innerHTML = FTSParc.disponibles().map((m) => `<option value="${esc(m.nom)}">`).join("") + FTSParc.location().map((l) => `<option value="${esc(l)}">`).join("");
+    if (window.FTSParc) $("dlMachines").innerHTML = FTSParc.toutes().filter((m) => m.statut === "EN SERVICE").map((m) => `<option value="${esc(m.nom)}">`).join("") + FTSParc.location().map((l) => `<option value="${esc(l)}">`).join("");
     if (window.FTSPersonnel) $("dlNoms").innerHTML = FTSPersonnel.actifs().map((p) => `<option value="${esc(FTSPersonnel.nomComplet(p))}">`).join("");
   }
 

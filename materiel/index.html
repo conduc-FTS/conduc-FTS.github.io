@@ -32,6 +32,17 @@ body{font-family:"Segoe UI",Arial,sans-serif;background:#F2F2F2;color:#2E2E2E;fo
 input[type=text],input[type=date],input[type=number],input[type=email],textarea,select{width:100%;font-family:inherit;border:none;border-bottom:2px solid var(--gris);padding:6px 2px;font-size:14px;color:#2E2E2E;background:transparent;outline:none;-webkit-appearance:none;}
 input:focus,textarea:focus,select:focus{border-bottom-color:var(--jaune);}
 
+/* Bandeau chantier (14/12/2026) */
+.ch-code{font-size:11px;font-weight:700;letter-spacing:.6px;}
+.ch-nom{font-size:15px;font-weight:700;color:var(--anth);margin-top:1px;}
+.ch-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;}
+.ch-chip{font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;letter-spacing:.5px;}
+.ch-chip.mp{background:var(--anth);color:var(--jaune);}
+.ch-chip.px{background:#2C6FB7;color:#fff;}
+.ch-chip.bt{background:#7A5C2E;color:#fff;}
+.ch-site{margin-top:7px;padding-top:6px;border-top:1px solid #CDE8D6;font-size:12px;color:#555;}
+.ch-site b{color:var(--anth);}
+.ch-site small{color:#999;}
 /* Machine cards */
 .machine-card{border:1px solid var(--gris);border-radius:8px;margin:10px;overflow:hidden;}
 .machine-header{background:var(--anth);color:#fff;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;}
@@ -209,6 +220,7 @@ canvas.sig-canvas{display:block;width:100%;height:120px;cursor:crosshair;touch-a
 
 <script src="/js/auth.js"></script>
 <script src="/js/drive.js"></script>
+<script src="/js/sheets.js"></script>
 <script src="/js/personnel.js"></script>
 <script src="/js/gmail.js"></script>
 <script src="/js/parc-materiel.js"></script>
@@ -234,30 +246,155 @@ document.addEventListener('DOMContentLoaded', () => {
   initAuthPartagee();
   // Chef de la tablette pré-rempli (compte Google connecté), toujours modifiable
   if (window.FTSPersonnel) FTSPersonnel.preremplirChef(document.getElementById('chef'));
+  // Sans chantier chargé, « Mes machines » suit le chef saisi
+  ['change', 'chef-prerempli'].forEach((ev) => document.getElementById('chef').addEventListener(ev, () => { if (!chantierActif) rafraichirListes(); }));
   appliquerChantierActif();
   chargerLogoPourPdf();
   ajouterMachine(); // une machine par défaut
   // Liste des machines = référentiel Parc matériel FTS (même désignation
   // partout : rapport journalier, pointage, fiche matériel)
   FTSParc.charger().catch(() => {}).then(() => {
-    document.querySelectorAll('select.mach-select').forEach((sel) => remplirSelectMachine(sel));
+    rafraichirListes();
+    chargerContexteChantier();
   });
 });
 
-// Liste déroulante : machines FTS en service par catégorie, puis location,
-// puis « autre » (saisie libre, considérée comme de la location).
+// ─── Chantier chargé sur la tablette (14/12/2026) ─────────────
+// Techniques du chantier (Micropieux / Pieux / Battage) et machines FTS sur
+// site d'après les derniers rapports journaliers. Mêmes copies locales que le
+// rapport journalier (fts_rj_tech_<id>, fts_rj_mat_<id>) : marche hors réseau.
+let techniquesFiche = null;   // ex. ['Pieux', 'Battage'] ; null = inconnu / pas de chantier
+let machinesSurSite = [];     // machines du parc { numero, nom, ... }
+let infoSurSite = null;       // { dates:[iso], chefs:[...] }
+
+function lireJSONLocalMat(cle) { try { return JSON.parse(localStorage.getItem(cle) || 'null'); } catch (e) { return null; } }
+function ecrireJSONLocalMat(cle, v) { try { localStorage.setItem(cle, JSON.stringify(v)); } catch (e) {} }
+
+/** Activité de la liste : PIEUX, MICROPIEUX ou TOUT (chantier mixte / pas de chantier) */
+function activiteFiche() {
+  const t = techniquesFiche;
+  if (!chantierActif || !t || !t.length) return 'TOUT';
+  const px = t.includes('Pieux'), mp = t.some((x) => x === 'Micropieux' || x === 'Battage');
+  if (px && mp) return 'TOUT';
+  return px ? 'PIEUX' : 'MICROPIEUX';
+}
+
+/** Machines FTS des derniers rapports : le plus récent de chaque atelier,
+ *  sauf un atelier dont le dernier rapport a plus de 7 jours de retard sur le plus récent. */
+function calculerSurSite() {
+  machinesSurSite = []; infoSurSite = null;
+  if (!chantierActif || !chantierActif.id) return;
+  const stock = lireJSONLocalMat('fts_rj_mat_' + chantierActif.id) || {};
+  const derniers = Object.values(stock).map((l) => (l || []).filter((r) => r && r.date && r.machines && r.machines.length).sort((a, b) => a.date.localeCompare(b.date)).pop()).filter(Boolean);
+  if (!derniers.length) return;
+  const plusRecent = derniers.reduce((a, r) => (r.date > a ? r.date : a), '');
+  const limite = new Date(plusRecent + 'T12:00:00'); limite.setDate(limite.getDate() - 7);
+  const lim = limite.toISOString().slice(0, 10);
+  const retenus = derniers.filter((r) => r.date >= lim);
+  const vus = new Set();
+  retenus.forEach((r) => r.machines.forEach((x) => {
+    // Une ligne LOC n'est gardée que si son nom est une machine du parc (« mecbo 3 » = MECBO N°3)
+    const m = (x.numero && FTSParc.parNumero(x.numero)) || FTSParc.parNomApproche(x.nom || '');
+    if (!m || m.statut !== 'EN SERVICE' || vus.has(m.numero)) return;
+    vus.add(m.numero); machinesSurSite.push(m);
+  }));
+  infoSurSite = { dates: [...new Set(retenus.map((r) => r.date))].sort(), chefs: [...new Set(retenus.map((r) => r.chef).filter(Boolean))] };
+}
+
+async function chargerContexteChantier() {
+  if (!chantierActif || !chantierActif.id) { majBandeau(); return; }
+  techniquesFiche = lireJSONLocalMat('fts_rj_tech_' + chantierActif.id);
+  calculerSurSite(); majBandeau(); rafraichirListes();
+  if (!navigator.onLine || !(window.FTSAuth && FTSAuth.isSignedIn())) return;
+  try {
+    const meta = await FTSDrive.getMetadonneesChantier(chantierActif.id);
+    techniquesFiche = FTSDrive.techniquesChantier(meta || {});
+    ecrireJSONLocalMat('fts_rj_tech_' + chantierActif.id, techniquesFiche);
+  } catch (e) { console.warn('Techniques du chantier non lues (copie locale utilisée) :', e); }
+  try {
+    const lignes = window.FTSSheets && FTSSheets.lireMaterielSansCreer ? await FTSSheets.lireMaterielSansCreer(chantierActif.id, chantierActif.name) : null;
+    if (lignes && lignes.length) {
+      // Même rangement que le rapport journalier (par atelier, 5 derniers rapports)
+      const stock = lireJSONLocalMat('fts_rj_mat_' + chantierActif.id) || {};
+      const parRapport = {};
+      lignes.forEach((l) => {
+        const m = String(l.date || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        if (!m || !l.nom) return;
+        const iso = `${m[3]}-${m[2]}-${m[1]}`;
+        const at = (String(l.atelier || '').match(/#(\d+)\s*$/) || [, '1'])[1];
+        const k = at + '|' + iso;
+        if (!parRapport[k]) parRapport[k] = { at, date: iso, chef: String(l.atelier || '').replace(/\s*#\d+\s*$/, '').toUpperCase(), machines: [] };
+        if (!parRapport[k].machines.some((x) => (x.numero || x.nom) === (l.numero || l.nom))) {
+          parRapport[k].machines.push({ numero: l.numero || '', nom: String(l.nom).toUpperCase(), type: l.ftsLoc === 'LOC' ? 'LOC' : 'FTS' });
+        }
+      });
+      Object.values(parRapport).forEach((r) => {
+        const liste = (stock[r.at] || []).filter((x) => x.date !== r.date);
+        liste.push({ date: r.date, chef: r.chef, machines: r.machines });
+        liste.sort((a, b) => a.date.localeCompare(b.date));
+        stock[r.at] = liste.slice(-5);
+      });
+      ecrireJSONLocalMat('fts_rj_mat_' + chantierActif.id, stock);
+    }
+  } catch (e) { console.warn('Matériel des rapports non lu (copie locale utilisée) :', e); }
+  calculerSurSite(); majBandeau(); rafraichirListes();
+}
+
+function majBandeau() {
+  const banner = document.getElementById('chantierBanner');
+  if (!chantierActif) return; // texte « aucun chantier » posé par appliquerChantierActif
+  const nom = chantierActif.name || '';
+  const i = nom.search(/\s/);
+  const code = i > 0 ? nom.slice(0, i) : nom, libelle = i > 0 ? nom.slice(i + 1) : '';
+  const t = techniquesFiche || [];
+  const chips = [['Micropieux', 'mp', 'MICROPIEUX'], ['Pieux', 'px', 'PIEUX'], ['Battage', 'bt', 'BATTAGE']]
+    .filter(([k]) => t.includes(k)).map(([, c, l]) => `<span class="ch-chip ${c}">${l}</span>`).join('');
+  const fr = (d) => d.split('-').reverse().slice(0, 2).join('/');
+  let site = '';
+  if (machinesSurSite.length) {
+    site = `<div class="ch-site">Sur site : <b>${machinesSurSite.map((m) => esc(m.nom)).join(', ')}</b><br><small>d'après ${infoSurSite.dates.length > 1 ? 'les rapports du ' + infoSurSite.dates.map(fr).join(', ') : 'le rapport du ' + fr(infoSurSite.dates[0])}${infoSurSite.chefs.length ? ' · ' + infoSurSite.chefs.map(esc).join(', ') : ''}</small></div>`;
+  }
+  banner.innerHTML = `<div class="ch-code">${esc(code)}</div>${libelle ? `<div class="ch-nom">${esc(libelle)}</div>` : ''}${chips ? `<div class="ch-chips">${chips}</div>` : ''}${site}`;
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function rafraichirListes() {
+  document.querySelectorAll('select.mach-select').forEach((sel) => remplirSelectMachine(sel));
+}
+
+// Liste déroulante : machines FTS seulement (pas de location, validé le 14/12/2026).
+// En haut « Sur ce chantier » (derniers rapports) ou, sans chantier, « Mes machines »
+// (machines attitrées au chef), puis les machines de l'activité du chantier par catégorie.
 function remplirSelectMachine(sel) {
   const val = sel.value;
-  const dispo = FTSParc.disponibles();
+  const act = activiteFiche();
+  const enService = act === 'TOUT'
+    ? FTSParc.toutes().filter((m) => m.statut === 'EN SERVICE')
+    : FTSParc.disponibles(act);
+  const melange = act === 'TOUT';
+  const etiquette = (m) => {
+    const a = FTSParc.migrer(m).activite;
+    return a === 'PIEUX' ? ' · pieux' : a === 'MICROPIEUX' ? ' · micropieux' : '';
+  };
+  const opt = (m, avecAct) => `<option value="${esc(m.numero)}">${esc(m.nom)}${avecAct ? etiquette(m) : ''}</option>`;
+  const tri = (a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true });
   let html = '<option value="">— Choisir la machine —</option>';
+  let tete = [], titreTete = '';
+  if (chantierActif && machinesSurSite.length) { tete = machinesSurSite; titreTete = '★ Sur ce chantier'; }
+  else if (!chantierActif) {
+    // Machines attitrées au chef dans le parc (« LAJUS HUGO » = « HUGO LAJUS »), toutes activités
+    const chef = document.getElementById('chef').value;
+    tete = chef ? [...FTSParc.kitDuChef(chef, 'MICROPIEUX'), ...FTSParc.kitDuChef(chef, 'PIEUX')].filter((m, k, a) => a.findIndex((x) => x.numero === m.numero) === k) : [];
+    titreTete = '★ Mes machines';
+  }
+  if (tete.length) html += `<optgroup label="${titreTete}">` + tete.map((m) => opt(m, true)).join('') + '</optgroup>';
+  const dejaEnTete = new Set(tete.map((m) => m.numero));
   FTSParc.CATEGORIES.forEach((c) => {
-    const items = dispo.filter((m) => m.categorie === c).sort((x, y) => x.nom.localeCompare(y.nom, 'fr', { numeric: true }));
+    const items = enService.filter((m) => FTSParc.migrer(m).categorie === c && !dejaEnTete.has(m.numero)).sort(tri);
     if (!items.length) return;
-    html += `<optgroup label="${c}">` + items.map((m) => `<option value="${m.numero}">${m.nom}</option>`).join('') + '</optgroup>';
+    html += `<optgroup label="${c}">` + items.map((m) => opt(m, melange)).join('') + '</optgroup>';
   });
-  const loc = FTSParc.location();
-  if (loc.length) html += '<optgroup label="LOCATION">' + loc.map((l) => `<option value="LOC:${l}">${l} (LOC)</option>`).join('') + '</optgroup>';
-  html += '<option value="__AUTRE__">Autre (saisie libre)…</option>';
   sel.innerHTML = html;
   if (val && [...sel.options].some((o) => o.value === val)) sel.value = val;
 }
@@ -265,11 +402,6 @@ function remplirSelectMachine(sel) {
 function lireMachineChoisie(id) {
   const v = document.getElementById('mach_nom_' + id)?.value || '';
   if (!v) return { numero: '', nom: '', libelle: '' };
-  if (v === '__AUTRE__') {
-    const libre = (document.getElementById('mach_libre_' + id)?.value || '').trim().toUpperCase();
-    return { numero: '', nom: libre, libelle: libre ? libre + ' (LOC)' : '' };
-  }
-  if (v.startsWith('LOC:')) { const n = v.slice(4); return { numero: '', nom: n, libelle: n + ' (LOC)' }; }
   const m = FTSParc.parNumero(v);
   return m ? { numero: m.numero, nom: m.nom, libelle: FTSParc.libelleComplet(m) } : { numero: '', nom: v, libelle: v };
 }
@@ -320,7 +452,7 @@ function appliquerChantierActif() {
 
   const banner = document.getElementById('chantierBanner');
   if (chantierActif) {
-    banner.textContent = `Chantier actif : ${chantierActif.name}`;
+    banner.textContent = `Chantier actif : ${chantierActif.name}`; // complété par majBandeau()
     document.getElementById('chantier').value = chantierActif.name;
     const spaceIdx = chantierActif.name.search(/\s/);
     const code = spaceIdx > 0 ? chantierActif.name.slice(0, spaceIdx) : chantierActif.name;
@@ -331,7 +463,7 @@ function appliquerChantierActif() {
     banner.style.background = '#F8F8F8';
     banner.style.borderColor = '#CCCCCC';
     banner.style.color = '#666';
-    banner.textContent = 'Aucun chantier actif sélectionné — tu peux quand même remplir cette fiche.';
+    banner.textContent = 'Aucun chantier chargé — tu peux quand même remplir cette fiche. Toutes les machines du parc sont proposées.';
   }
 }
 
@@ -352,7 +484,6 @@ function ajouterMachine() {
         <div>
           <div class="m-label">Machine</div>
           <select id="mach_nom_${id}" class="mach-select"></select>
-          <input type="text" id="mach_libre_${id}" placeholder="Nom de la machine (location)" style="text-transform:uppercase;margin-top:6px" hidden>
         </div>
         <div>
           <div class="m-label">Heures <span class="obl">*</span></div>
@@ -405,7 +536,6 @@ function ajouterMachine() {
   document.getElementById('machinesContainer').appendChild(div);
   const sel = document.getElementById('mach_nom_' + id);
   remplirSelectMachine(sel);
-  sel.addEventListener('change', () => { document.getElementById('mach_libre_' + id).hidden = sel.value !== '__AUTRE__'; });
 }
 
 function supprimerMachine(id) {

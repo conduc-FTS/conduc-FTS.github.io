@@ -237,6 +237,7 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 <script src="../js/serveur-fts.js"></script>
 <script src="../js/supervision-shell.js"></script>
 <script src="../js/rapport-date.js"></script>
+<script src="../js/visionneuse-pdf.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const params = new URLSearchParams(window.location.search);
@@ -846,24 +847,42 @@ document.addEventListener("DOMContentLoaded", () => {
     const t = donnees && donnees.meta ? FTSDrive.techniquesChantier(donnees.meta) : [];
     return t.includes("Pieux") && !t.includes("Micropieux") && !t.includes("Battage") ? "PIEUX" : "";
   }
-  async function ouvrirPdf(btn) {
+  /** Rapports PDF du dossier RAPPORT JOURNALIER, du plus ancien au plus récent (pour ◀ ▶ dans la fenêtre PDF) */
+  async function listeRapportsPdf(dossier) {
+    const tous = await FTSDrive.listFilesInFolder(dossier);
+    return tous
+      .filter((x) => /^\d{4}-\d{2}-\d{2}_Rapport journalier/.test(x.name) && /\.pdf$/i.test(x.name))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async function ouvrirPdf(btn, nouvelOnglet) {
     const { date, atelier } = btn.dataset;
     const [j, m, a] = date.split("/");
     const iso = `${a}-${m}-${j}`;
-    const fen = window.open("", "_blank");
+    // Fenêtre au-dessus de la page (16/12/2026) ; nouvel onglet Drive si Ctrl/Cmd + clic,
+    // clic molette, ou navigateur sans lecteur PDF intégré (téléphone / tablette Android).
+    const enFenetre = !nouvelOnglet && window.FTSVisionneusePdf && FTSVisionneusePdf.disponible();
+    const fen = enFenetre ? null : window.open("", "_blank");
     btn.disabled = true;
     try {
       const { id: dossier } = await FTSDrive.getDossierModuleChantier(code, "RAPPORT JOURNALIER");
       const noms = [...new Set([FTSSheets.nomFichierRapport(iso, code, atelier || "", activitePdf()), FTSSheets.nomFichierRapport(iso, code, atelier || ""), `${iso}_Rapport journalier_${code}.pdf`])];
       let f = null;
       for (const n of noms) { const r = await FTSDrive.findFilesExact(n, dossier); if (r.length) { f = r[0]; break; } }
-      if (!f) {
-        const tous = await FTSDrive.listFilesInFolder(dossier);
-        f = tous.find((x) => x.name.startsWith(`${iso}_Rapport journalier${activitePdf() ? " PIEUX" : ""}_${code}`)) || null;
+      let liste = null;
+      if (!f || enFenetre) {
+        liste = await listeRapportsPdf(dossier).catch(() => []);
+        if (!f) f = liste.find((x) => x.name.startsWith(`${iso}_Rapport journalier${activitePdf() ? " PIEUX" : ""}_${code}`)) || null;
       }
       if (!f) { if (fen) fen.close(); FTSShell.toast("PDF introuvable dans le dossier RAPPORT JOURNALIER."); return; }
       const url = f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`;
-      if (fen) fen.location.href = url; else window.open(url, "_blank");
+      if (!enFenetre) { if (fen) fen.location.href = url; else window.open(url, "_blank"); return; }
+      if (!liste.some((x) => x.id === f.id)) { liste.push(f); liste.sort((x, y) => x.name.localeCompare(y.name)); }
+      const docs = liste.map((x) => {
+        const d = (x.name.match(/^(\d{4})-(\d{2})-(\d{2})/) || []);
+        return { id: x.id, nom: x.name, lien: x.webViewLink, titre: `Rapport journalier du ${d[3]}/${d[2]}/${d[1]}`, sous: x.name.replace(/\.pdf$/i, "") };
+      });
+      FTSVisionneusePdf.ouvrir(docs, docs.findIndex((x) => x.id === f.id));
     } catch (err) {
       if (fen) fen.close();
       FTSShell.toast(`Erreur : ${err.message}`);
@@ -907,12 +926,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("telRapportsBody").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-act=pdf]");
-    if (b) ouvrirPdf(b);
+    if (b) ouvrirPdf(b, e.ctrlKey || e.metaKey);
   });
+  // Clic molette sur 📄 : nouvel onglet Drive, comme avant
+  ["telRapportsBody", "rapportsBody"].forEach((idCorps) => $(idCorps).addEventListener("auxclick", (e) => {
+    const b = e.target.closest("button[data-act=pdf]");
+    if (b && e.button === 1) { e.preventDefault(); ouvrirPdf(b, true); }
+  }));
   $("rapportsBody").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-act]");
     if (!b) return;
-    if (b.dataset.act === "pdf") ouvrirPdf(b);
+    if (b.dataset.act === "pdf") ouvrirPdf(b, e.ctrlKey || e.metaKey);
     if (b.dataset.act === "modif") modifierRapport(b.dataset.date, b.dataset.chef, b.dataset.atelier);
     if (b.dataset.act === "suppr") supprimerRapport(b.dataset.date, b.dataset.chef, b.dataset.atelier);
     if (b.dataset.act === "date") changerDateRapport(b.dataset.date, b.dataset.chef, b.dataset.atelier);

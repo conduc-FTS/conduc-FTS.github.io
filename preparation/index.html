@@ -141,6 +141,24 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .fp-page td.adr { font-size: 12px; font-weight: bold; height: 44px; line-height: 1.35; text-align: center; padding: 4px 6px; }
 .fp-page.serre2 td.adr { height: 36px; }
 .fp-divers .c { overflow-wrap: anywhere; }
+/* Verso de la fiche micropieux : retours chantier (16/12/2026, maquette-verso-retours-chantier.html) — seulement dans le PDF / l'impression */
+.fp-verso { font-family: Arial, Helvetica, sans-serif; color: #000; }
+.fp-verso .vt { text-align: center; font-size: 26px; margin: 4mm 0 10mm; line-height: 1.2; }
+.fp-verso .vt small { display: block; font-size: 11px; color: #555; margin-top: 4px; }
+.fp-verso .vb { display: flex; justify-content: space-between; align-items: flex-start; }
+.fp-page.fp-verso table { border-collapse: collapse; table-layout: fixed; width: auto; }
+.fp-page.fp-verso td { border: 1px solid #000; text-align: center; font-weight: bold; font-size: 12px; height: 18px; padding: 0 4px; }
+.fp-page.fp-verso td.g { background: #c8c8c8; font-size: 13px; }
+.fp-page.fp-verso table.vtubes { width: 96mm; border: 2px solid #000; }
+.fp-page.fp-verso .vtubes tr.l td { height: 30px; border-top: none; border-bottom: 1px dashed #000; }
+.fp-page.fp-verso .vtubes tr.l:last-child td { border-bottom: 1px solid #000; }
+.fp-page.fp-verso table.vciment { width: 72mm; border: 2px solid #000; }
+.fp-page.fp-verso .vciment tr.l td { height: 36px; }
+.fp-page.fp-verso table.vobs { width: 100%; margin-top: 10mm; border: 2px solid #000; }
+.fp-page.fp-verso .vobs tr.l td { height: 24px; border-top: none; border-bottom: 1px dashed #000; }
+.fp-page.fp-verso .vobs tr.l:last-child td { border-bottom: 1px solid #000; }
+.fp-verso .vpied { margin-top: 8mm; display: flex; gap: 10mm; font-size: 11px; font-weight: bold; }
+.fp-verso .vpied span { flex: 1; border-bottom: 1px solid #000; padding-bottom: 14px; }
 #printZone img { display: block; width: 100%; height: auto; }
 #printZone img + img { break-before: page; }
 
@@ -3454,7 +3472,7 @@ document.addEventListener("DOMContentLoaded", () => {
   async function pdfDossier() {
     const pages = [];
     if ($("dpGarde").checked) pages.push(...(await pdfPageGarde()).pages);
-    if ($("dpFiche").checked) { await genererPdf(indiceEnvoi()); pages.push(...pagesPdf); }
+    if ($("dpFiche").checked) { await genererPdf(indiceEnvoi(), { verso: false }); pages.push(...pagesPdf); }
     if ($("dpPlan").checked && planGenere()) pages.push(...(await pdfPlan()).pages);
     if (!pages.length) throw new Error("Coche au moins un document.");
     const { jsPDF } = window.jspdf;
@@ -3819,7 +3837,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   /** Génère le PDF A4 de la fiche, avec l'indice donné (sans toucher à l'écran) */
   let pagesPdf = []; // images des pages du dernier PDF créé (aperçu)
-  async function genererPdf(indice) {
+  /** Verso de la fiche micropieux : tableaux « retours chantier » à remplir à la main (16/12/2026) */
+  function htmlVerso(indice) {
+    const l = (n, cols) => Array.from({ length: n }, () => `<tr class="l">${"<td></td>".repeat(cols)}</tr>`).join("");
+    return `<div class="vt">${esc(code)} - ${esc(nom)}<small>Retours chantier — fiche de préparation Ind ${esc(indice == null ? "" : indice)}</small></div>
+<div class="vb">
+  <table class="vtubes"><colgroup><col style="width:25%"><col style="width:25%"><col style="width:50%"></colgroup>
+    <tr><td colspan="3" class="g">RETOURS CHANTIER TUBES</td></tr>
+    <tr><td>Qté</td><td>Ø</td><td>Longueur</td></tr>${l(12, 3)}</table>
+  <table class="vciment"><tr><td class="g">RETOUR CHANTIER CIMENT</td></tr><tr><td>NB PALETTES</td></tr>${l(1, 1)}</table>
+</div>
+<table class="vobs"><tr><td class="g">OBSERVATIONS</td></tr>${l(4, 1)}</table>
+<div class="vpied"><span>Date de retour :</span><span>Nom du chef :</span><span>Visa dépôt :</span></div>`;
+  }
+
+  async function genererPdf(indice, { verso = true } = {}) {
     if (!window.html2canvas || !window.jspdf) throw new Error("Outils PDF non chargés : recharge la page.");
     const sauve = prep.indice;
     prep.indice = indice; indicePdf = indice;
@@ -3859,6 +3891,18 @@ document.addEventListener("DOMContentLoaded", () => {
       pagesPdf.push({ img, hMm, calque });
       doc.addImage(img, "JPEG", M, M, L, Math.min(H, hMm));
       if (window.FTSPdfTexte) FTSPdfTexte.ecrire(doc, textes, calque);
+      // Verso « retours chantier » : fiche micropieux uniquement, jamais à l'écran (16/12/2026)
+      if (verso && !estBattu() && !estPieux()) {
+        zone.innerHTML = `<div class="fp-page fp-verso" style="padding:0 0.6mm;box-sizing:border-box"></div>`;
+        const pv = zone.firstChild;
+        pv.innerHTML = htmlVerso(indice);
+        const cv = await html2canvas(pv, { scale: 3, backgroundColor: "#ffffff", logging: false, width: pv.offsetWidth, windowWidth: Math.max(document.documentElement.clientWidth, 1200) });
+        const hv = Math.min(H, cv.height / (cv.width / L));
+        const imgV = cv.toDataURL("image/jpeg", 0.92);
+        pagesPdf.push({ img: imgV, hMm: hv });
+        doc.addPage();
+        doc.addImage(imgV, "JPEG", M, M, L, hv);
+      }
       doc.setProperties({ title: `${code} - Fiche de préparation${estBattu() ? " battu" : estPieux() ? " pieux" : ""} - Indice ${indice}` });
       return doc.output("blob");
     } finally {

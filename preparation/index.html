@@ -4476,13 +4476,42 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     const sup = ev.target.closest("[data-px-suppr]");
-    if (sup && px.edit) { px.edit.splice(Number(sup.dataset.pxSuppr), 1); return pxAfficher(); }
+    if (sup && px.edit) { px.edit.splice(Number(sup.dataset.pxSuppr), 1); return pxSansSauter(pxAfficher); }
     if (ev.target.closest("[data-px-ed-ok]")) pxEnregistrerModifs();
   });
   $("pxResume").addEventListener("change", (ev) => {
     if (!px.edit || !ev.target.matches("[data-k]")) return;
-    if (pxSaisie(px.edit, ev.target)) pxAfficher();
+    if (pxSaisie(px.edit, ev.target)) pxSansSauter(pxAfficher);
   });
+  /**
+   * Réaffiche la liste modifiable sans « sauter » (16/12/2026) : garde la position de défilement
+   * et remet le curseur dans la case où l'utilisateur est allé (Tab, clic), au lieu de revenir
+   * en haut de la note à chaque case validée.
+   */
+  function pxSansSauter(rendre) {
+    setTimeout(() => {
+      const a = document.activeElement;
+      const foc = a && a.dataset && a.dataset.k && a.dataset.i !== undefined
+        ? { i: a.dataset.i, k: a.dataset.k, zone: a.closest("#pxResume") ? "pxResume" : "pxApercu", s: a.selectionStart, e: a.selectionEnd }
+        : null;
+      const zoneRes = () => $("pxResume").querySelector(".cl-zone");
+      const hautRes = zoneRes() ? zoneRes().scrollTop : 0;
+      const defilants = [];
+      for (let el = $("pxCarte"); el; el = el.parentElement) if (el.scrollTop) defilants.push([el, el.scrollTop]);
+      const zoneAp = $("pxApercu").closest(".cl-zone"), hautAp = zoneAp ? zoneAp.scrollTop : 0;
+      rendre();
+      if (zoneRes()) zoneRes().scrollTop = hautRes;
+      if (zoneAp) zoneAp.scrollTop = hautAp;
+      defilants.forEach(([el, h]) => { el.scrollTop = h; });
+      if (foc) {
+        const n = $(foc.zone) && $(foc.zone).querySelector(`[data-i="${foc.i}"][data-k="${foc.k}"]`);
+        if (n) {
+          n.focus({ preventScroll: true });
+          try { if (foc.s != null) n.setSelectionRange(foc.s, foc.e); } catch (e) { /* case à cocher */ }
+        }
+      }
+    }, 0);
+  }
   /** Liste corrigée à la main → ndc-pieux.json (même chemin que le collage) */
   async function pxEnregistrerModifs() {
     const liste = px.edit; if (!liste || pxControle(liste)) return;
@@ -4491,7 +4520,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const retires = avant.pieux.filter((p) => !restants.has(NX.cleRep(p.rep))).map((p) => p.rep);
     if (!liste.length && !(await confirmer("Vider la liste ?", "Plus aucun pieu dans la note de calcul : le chef n'aura plus de N° Px proposé dans le rapport journalier.", "Vider la liste", "pri", "📋"))) return;
     if (liste.length && retires.length && !(await confirmer("Retirer ces pieux ?", `Ces repères vont sortir de la liste :<div class="warn" style="text-align:left"><b>${esc(retires.slice(0, 20).join(", "))}${retires.length > 20 ? "…" : ""}</b></div>Les pieux déjà forés restent dans le suivi du chantier.`, "Retirer et enregistrer", "pri", "📋"))) return;
-    const ndc = { ...avant, pieux: liste, majPar: nomMoi || "" };
+    // Liste rangée par repère à l'enregistrement (16/12/2026) : 9 < 10 < 17A < 17B < 17C < 20
+    const tri = new Intl.Collator("fr", { numeric: true, sensitivity: "base" });
+    const triee = liste.slice().sort((a, b) => tri.compare(String(a.rep).replace(/\*/g, ""), String(b.rep).replace(/\*/g, "")));
+    const ndc = { ...avant, pieux: triee, majPar: nomMoi || "" };
     ndc.historique = [...(avant.historique || []), { indice: ndc.indice || "", le: new Date().toISOString(), par: nomMoi || "", nb: liste.length, main: true, retires: retires.length }];
     const b = document.querySelector("[data-px-ed-ok]"); if (b) b.disabled = true;
     const m = $("pxEdMsg"); if (m) { m.className = "sv-mstatus"; m.textContent = "Enregistrement…"; }
@@ -4569,12 +4601,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // Aperçu du collage : corriger / retirer des lignes avant d'enregistrer (10/12/2026)
   $("pxApercu").addEventListener("change", (ev) => {
     const c = px.collage; if (!c || !c.res || !ev.target.matches("[data-k]")) return;
-    if (pxSaisie(c.res.pieux, ev.target)) { c.fige = c.res; pxAnalyser(); }
+    if (pxSaisie(c.res.pieux, ev.target)) { c.fige = c.res; pxSansSauter(pxAnalyser); }
   });
   $("pxApercu").addEventListener("click", (ev) => {
     const c = px.collage; if (!c || !c.res) return;
     const sup = ev.target.closest("[data-px-suppr]");
-    if (sup) { c.res.pieux.splice(Number(sup.dataset.pxSuppr), 1); c.fige = c.res; return pxAnalyser(); }
+    if (sup) { c.res.pieux.splice(Number(sup.dataset.pxSuppr), 1); c.fige = c.res; return pxSansSauter(pxAnalyser); }
     if (ev.target.closest("[data-px-ajout-ap]")) {
       c.res.pieux.push(pxLigneVide()); c.fige = c.res; pxAnalyser();
       const ins = $("pxApercu").querySelectorAll('input[data-k="rep"]'); if (ins.length) ins[ins.length - 1].focus();

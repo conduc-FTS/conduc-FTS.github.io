@@ -1940,9 +1940,8 @@ function faitsSurChantier() {
 function repsDuRapport(sauf) { return [...document.querySelectorAll('#pxRows .rj-line')].filter((l) => l !== sauf).map((l) => cleRepPx(l.dataset.rep)); }
 
 // ── Lignes 1A ───────────────────────────────────────────────────
-const MAX_PX = { px: 20, bl: 12, dz: 6 };
+// Pas de limite de lignes (pieux, BL, déblais) : le PDF passe sur autant de pages que nécessaire
 function ajouterPx(v = {}) {
-  if (document.querySelectorAll('#pxRows .rj-line').length >= MAX_PX.px) { showToast(`⚠️ ${MAX_PX.px} pieux au maximum par rapport`, 'error'); return null; }
   const id = 'rjx' + (++rjSeq);
   const div = document.createElement('div');
   div.className = 'rj-line'; div.id = id;
@@ -2008,7 +2007,6 @@ function texteSurconso(s) { return s == null ? '—' : `${s >= 0 ? '+' : ''}${Ma
 // ── Fenêtre de choix du repère ──────────────────────────────────
 let pxLigneCible = null, pxCat = 'AFAIRE';
 function ouvrirChoixPx(ligne) {
-  if (!ligne && document.querySelectorAll('#pxRows .rj-line').length >= MAX_PX.px) return;
   pxLigneCible = ligne || null;
   const n = ndcListe().length;
   document.getElementById('pxTitre').textContent = n ? `Choisir un pieu · NDC${ndcPx.indice ? ' ind. ' + ndcPx.indice : ''} · ${n} Px` : 'Choisir un pieu (pas de NDC sur la tablette)';
@@ -2082,7 +2080,6 @@ function pxSuivant() {
 // ── 1B Livraison toupie / 1C Déblais ────────────────────────────
 const estMaigre = (classe) => /C\s*0?8\s*\/\s*10|MAIGRE/i.test(classe || '');
 function ajouterBl(v = {}) {
-  if (document.querySelectorAll('#blRows .rj-line').length >= MAX_PX.bl) return null;
   const id = 'rjb' + (++rjSeq);
   const div = document.createElement('div');
   div.className = 'rj-line'; div.id = id;
@@ -2103,6 +2100,24 @@ function ajouterBl(v = {}) {
   majCompteurs();
   return div;
 }
+/** Contrôle des BL avant enregistrement : renvoie le 1er problème trouvé, ou null.
+ *  Une ligne entièrement vide est ignorée (elle n'est ni enregistrée ni imprimée). */
+function controleBl(lignes) {
+  const vus = new Map();
+  for (let i = 0; i < lignes.length; i++) {
+    const l = lignes[i], rang = i + 1;
+    const num = l.querySelector('.b-num').value.trim();
+    const classe = l.querySelector('.b-classe').value.trim();
+    const vol = nb(l.querySelector('.b-vol').value);
+    if (!num && !classe && vol == null) continue;
+    if (!num) return { ligne: l, champ: '.b-num', msg: `⚠️ BL ligne ${rang} sans numéro : saisis-le, ou supprime la ligne si elle est en trop` };
+    if (vol == null) return { ligne: l, champ: '.b-vol', msg: `⚠️ BL n° ${num} : volume à saisir` };
+    const cle = num.replace(/\s+/g, '').toUpperCase();
+    if (vus.has(cle)) return { ligne: l, champ: '.b-num', msg: `⚠️ BL n° ${num} saisi deux fois (lignes ${vus.get(cle)} et ${rang}) : supprime le doublon` };
+    vus.set(cle, rang);
+  }
+  return null;
+}
 function blSuivant() {
   const l = [...document.querySelectorAll('#blRows .rj-line')].pop();
   const div = ajouterBl(l ? { classe: l.querySelector('.b-classe').value, vol: l.querySelector('.b-vol').value } : { classe: 'C30/37 dosé à 350 kg XC2 S4' });
@@ -2116,7 +2131,6 @@ function getBl() {
   })).filter((b) => b.num || b.classe || b.vol != null);
 }
 function ajouterDeblais(v = {}) {
-  if (document.querySelectorAll('#dzRows .rj-line').length >= MAX_PX.dz) return null;
   const id = 'rjz' + (++rjSeq);
   const div = document.createElement('div');
   div.className = 'rj-line'; div.id = id;
@@ -2200,11 +2214,6 @@ function majCompteursPieux() {
   const tours = dz.reduce((a, z) => a + (z.tours || 0), 0);
   document.getElementById('cptDz').textContent = dz.length ? `${tours} tour${tours > 1 ? 's' : ''}` : '';
   document.getElementById('videDz').hidden = n('dzRows') > 0;
-  document.getElementById('btnPxSuivant').disabled = n('pxRows') >= MAX_PX.px;
-  document.getElementById('btnPxChoisir').disabled = n('pxRows') >= MAX_PX.px;
-  document.getElementById('btnBlSuivant').disabled = n('blRows') >= MAX_PX.bl;
-  document.getElementById('btnBlVierge').disabled = n('blRows') >= MAX_PX.bl;
-  document.getElementById('btnDz').disabled = n('dzRows') >= MAX_PX.dz;
 }
 
 /** Fenêtre oui / non (pas de boîte du navigateur) */
@@ -2599,6 +2608,15 @@ async function validerRapport() {
       if (l) { l.scrollIntoView({ block: 'center' }); (l.querySelector('.x-lg.a-saisir') || l.querySelector('.x-vol')).focus({ preventScroll: true }); }
       return;
     }
+    // Béton : un BL commencé doit avoir son N° et son volume, et un même N° ne peut pas apparaître deux fois
+    const lignesBl = [...document.querySelectorAll('#blRows .rj-line')];
+    const pb = controleBl(lignesBl);
+    if (pb) {
+      showToast(pb.msg, 'error');
+      pb.ligne.scrollIntoView({ block: 'center' });
+      pb.ligne.querySelector(pb.champ).focus({ preventScroll: true });
+      return;
+    }
   }
 
   // Vérification : une machine renseignée doit avoir un statut (sinon le
@@ -2779,18 +2797,19 @@ async function confirmerEnvoi() {
   }
 }
 
-// ─── Génération PDF (jsPDF) — A4 portrait, 2 pages maximum ────
+// ─── Génération PDF (jsPDF) — A4 portrait, 2 pages en général ──
 // Les blocs se suivent dans l'ordre : Micropieux, Matériel, Personnel,
 // Horaires, Pannes, Arrêts, puis Observations + Signature côte à côte.
 // Un bloc n'est jamais coupé : s'il ne tient plus sur la page en cours,
-// il passe en entier sur la suivante. Les plafonds (MAX) garantissent
-// qu'on ne dépasse jamais 2 pages : si une journée très chargée déborde
-// malgré tout, le PDF est régénéré en version plus compacte (lignes moins
-// hautes), puis en dernier recours en autorisant la coupure des tableaux.
+// il passe en entier sur la suivante. Si une journée chargée dépasse
+// 2 pages (ou si un tableau est plus haut qu'une page), le PDF est
+// régénéré en version plus compacte, puis en autorisant la coupure des
+// tableaux (en-têtes répétés, « (suite) ») : autant de pages que nécessaire.
 async function genererPDF() {
   for (const mode of ['normal', 'compact', 'coupe']) {
     const doc = construirePDF(mode);
-    if (doc.getNumberOfPages() <= 2 || mode === 'coupe') return doc.output('blob');
+    // Un bloc plus haut qu'une page déborderait (lignes perdues en bas) : on passe au mode suivant
+    if ((doc.getNumberOfPages() <= 2 && !doc.ftsDeborde) || mode === 'coupe') return doc.output('blob');
   }
 }
 
@@ -2869,7 +2888,7 @@ function construirePDF(mode) {
       const reste = lignes.slice(tete.length);
       if (!reste.length) return hTete;
       doc.addPage(); y = M; enteteVerso();
-      return tableau(titre + ' (suite)', droite, cols, reste, x, largeur);
+      return tableau(titre.replace(/ \(suite\)$/, '') + ' (suite)', droite, cols, reste, x, largeur);
     }
     const y0 = y;
     barreTitre(x, y, largeur, titre, droite);
@@ -2987,7 +3006,9 @@ function construirePDF(mode) {
   function bloc(h, dessiner) {
     placer(h);
     const hReelle = dessiner();
-    y += (typeof hReelle === 'number' ? hReelle : h) + GAP;
+    const hFinale = typeof hReelle === 'number' ? hReelle : h;
+    if (y + hFinale > BAS + 0.5) doc.ftsDeborde = true;
+    y += hFinale + GAP;
   }
 
   enteteRecto();

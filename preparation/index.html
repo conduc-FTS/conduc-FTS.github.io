@@ -550,7 +550,8 @@ if ("serviceWorker" in navigator) { navigator.serviceWorker.register("/sw_dashbo
 .nf-rc.rc-fixe td { overflow: hidden; }
 .nf-rc.rc-fixe td.nw { white-space: normal; }
 .nf-rc.rc-fixe .c-coiffe { display: block; margin: 0; line-height: 1.1; }
-.nf-rc.rc-fixe td.tub .pr-dot { position: absolute; margin: 9px 0 0 -12px; }
+.nf-rc.rc-fixe td.tub.nw { position: relative; } /* le point reste dans sa case et défile avec le tableau (17/12/2026) */
+.nf-rc.rc-fixe td.tub .pr-dot { position: absolute; top: 50%; right: 3px; margin: -4.5px 0 0; }
 .nf-rc { width: 100%; border-collapse: collapse; font-size: .84rem; }
 .nf-rc th, .nf-rc td { padding: 4px 4px; text-align: center; white-space: nowrap; }
 .nf-rc thead th { position: sticky; z-index: 1; }
